@@ -10,6 +10,13 @@ assert match_keywords("Minha família", ["ia"]) == []
 assert match_keywords("Usando IA no trabalho", ["ia"]) == ["ia"]
 assert match_keywords("curso de Machine Learning!", ["machine learning"]) == ["machine learning"]
 assert match_keywords("vaga c++ sênior", ["c++"]) == ["c++"]
-assert match_keywords("pythonista", ["python"]) == []
 assert match_keywords("python e java", ["python", "java", "go"]) == ["python", "java"]
+# acentos ignorados nos dois lados
+assert match_keywords("TÊNIS Nike em promoção", ["tenis"]) == ["tenis"]
+assert match_keywords("tenis adidas", ["tênis"]) == ["tênis"]
+assert match_keywords("Calção de banho", ["calcao"]) == ["calcao"]
+# plural: basta o início da palavra
+assert match_keywords("3 camisetas por R$50", ["camiseta"]) == ["camiseta"]
+assert match_keywords("Tênis infantis", ["tenis"]) == ["tenis"]
+assert match_keywords("subcamiseta", ["camiseta"]) == []
 print("ok")
