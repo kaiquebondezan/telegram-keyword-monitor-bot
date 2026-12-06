@@ -1,5 +1,6 @@
 import logging
 import re
+import unicodedata
 from datetime import timezone, timedelta
 
 from telethon import TelegramClient, events
@@ -12,10 +13,19 @@ logger = logging.getLogger(__name__)
 BRT = timezone(timedelta(hours=-3))
 
 
+def _normalize(s: str) -> str:
+    """Minúsculas e sem acentos: "Tênis" -> "tenis"."""
+    s = unicodedata.normalize("NFKD", s.lower())
+    return "".join(c for c in s if not unicodedata.combining(c))
+
+
 def match_keywords(text: str, keywords: list[str]) -> list[str]:
-    """Keywords que aparecem como palavra/expressão inteira ("ia" não casa com "família")."""
-    text = text.lower()
-    return [kw for kw in keywords if re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", text)]
+    """Keywords que aparecem no início de uma palavra, ignorando acentos.
+
+    "tenis" casa com "Tênis"; "camiseta" casa com "camisetas"; "ia" não casa com "família".
+    """
+    text = _normalize(text)
+    return [kw for kw in keywords if re.search(rf"(?<!\w){re.escape(_normalize(kw))}", text)]
 
 
 def register(client: TelegramClient) -> None:
