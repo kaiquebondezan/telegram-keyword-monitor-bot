@@ -9,10 +9,13 @@ logger = logging.getLogger(__name__)
 
 _client: motor.motor_asyncio.AsyncIOMotorClient = None
 _collection: motor.motor_asyncio.AsyncIOMotorCollection = None
+# ponytail: cache em memória das keywords, válido enquanto só este processo altera a coleção.
+# Se editar keywords direto no Mongo, reinicie o bot.
+_keywords: set[str] = set()
 
 
 async def connect() -> None:
-    global _client, _collection
+    global _client, _collection, _keywords
     logger.info("Conectando ao MongoDB Atlas...")
     _client = motor.motor_asyncio.AsyncIOMotorClient(MONGO_URI)
     db = _client["telegram_keyword_bot"]
@@ -20,13 +23,13 @@ async def connect() -> None:
     # ping força a conexão real — confirma que o Atlas está acessível
     await _client.admin.command("ping")
     await _collection.create_index("keyword", unique=True)
-    logger.info("MongoDB Atlas conectado e índice garantido.")
+    docs = await _collection.find({}, {"_id": 0, "keyword": 1}).to_list(length=None)
+    _keywords = {doc["keyword"] for doc in docs}
+    logger.info("MongoDB Atlas conectado. %d keywords carregadas.", len(_keywords))
 
 
 async def get_keywords() -> list[str]:
-    cursor = _collection.find({}, {"_id": 0, "keyword": 1})
-    docs = await cursor.to_list(length=None)
-    return [doc["keyword"] for doc in docs]
+    return list(_keywords)
 
 
 async def add_keyword(keyword: str) -> bool:
@@ -43,6 +46,7 @@ async def add_keyword(keyword: str) -> bool:
             "created_at": now,
             "updated_at": now
         })
+        _keywords.add(keyword)
         logger.info("Keyword adicionada: '%s' em %s", keyword, now.strftime("%d/%m/%Y %H:%M:%S"))
         return True
     except Exception as e:
@@ -53,6 +57,7 @@ async def add_keyword(keyword: str) -> bool:
 async def remove_keyword(keyword: str) -> bool:
     keyword = keyword.lower().strip()
     result = await _collection.delete_one({"keyword": keyword})
+    _keywords.discard(keyword)
     if result.deleted_count > 0:
         logger.info("Keyword removida: '%s'", keyword)
         return True

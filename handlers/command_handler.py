@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 def register(client: TelegramClient) -> None:
-    @client.on(events.NewMessage(chats=CONTROL_GROUP_ID, pattern=r"/listar"))
+    @client.on(events.NewMessage(chats=CONTROL_GROUP_ID, pattern=r"^/listar\s*$"))
     async def cmd_listar(event):
         logger.info("Comando /listar recebido.")
         keywords = await db.get_keywords()
@@ -17,9 +17,9 @@ def register(client: TelegramClient) -> None:
             await event.reply("Nenhuma palavra-chave cadastrada.")
             return
         lista = "\n".join(f"• {kw}" for kw in sorted(keywords))
-        await event.reply(f"*Palavras-chave monitoradas ({len(keywords)}):*\n\n{lista}")
+        await event.reply(f"**Palavras-chave monitoradas ({len(keywords)}):**\n\n{lista}")
 
-    @client.on(events.NewMessage(chats=CONTROL_GROUP_ID, pattern=r"/adicionar (.+)"))
+    @client.on(events.NewMessage(chats=CONTROL_GROUP_ID, pattern=r"^/adicionar\s+(.+)$"))
     async def cmd_adicionar(event):
         keyword = event.pattern_match.group(1).strip()
         logger.info("Comando /adicionar: '%s'", keyword)
@@ -29,7 +29,7 @@ def register(client: TelegramClient) -> None:
         else:
             await event.reply(f"⚠️ A palavra-chave {keyword.lower()} já está cadastrada.")
 
-    @client.on(events.NewMessage(chats=CONTROL_GROUP_ID, pattern=r"/remover (.+)"))
+    @client.on(events.NewMessage(chats=CONTROL_GROUP_ID, pattern=r"^/remover\s+(.+)$"))
     async def cmd_remover(event):
         keyword = event.pattern_match.group(1).strip()
         logger.info("Comando /remover: '%s'", keyword)
@@ -39,11 +39,11 @@ def register(client: TelegramClient) -> None:
         else:
             await event.reply(f"❌ Palavra-chave {keyword.lower()} não encontrada.")
 
-    @client.on(events.NewMessage(chats=CONTROL_GROUP_ID, pattern=r"/ajuda"))
+    @client.on(events.NewMessage(chats=CONTROL_GROUP_ID, pattern=r"^/ajuda\s*$"))
     async def cmd_ajuda(event):
         logger.info("Comando /ajuda recebido.")
         await event.reply(
-            "*Comandos disponíveis:*\n\n"
+            "**Comandos disponíveis:**\n\n"
             "/listar — lista todas as palavras-chave monitoradas\n"
             "/adicionar <palavra> — adiciona uma palavra-chave\n"
             "/remover <palavra> — remove uma palavra-chave\n"

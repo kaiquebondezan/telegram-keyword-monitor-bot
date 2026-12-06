@@ -1,0 +1,15 @@
+"""Teste rápido do match de keywords. Rode: python test_matching.py"""
+import os
+
+for var, val in {"API_ID": "1", "API_HASH": "x", "MONGO_URI": "mongodb://x", "CONTROL_GROUP_ID": "-1"}.items():
+    os.environ.setdefault(var, val)
+
+from handlers.message_handler import match_keywords
+
+assert match_keywords("Minha família", ["ia"]) == []
+assert match_keywords("Usando IA no trabalho", ["ia"]) == ["ia"]
+assert match_keywords("curso de Machine Learning!", ["machine learning"]) == ["machine learning"]
+assert match_keywords("vaga c++ sênior", ["c++"]) == ["c++"]
+assert match_keywords("pythonista", ["python"]) == []
+assert match_keywords("python e java", ["python", "java", "go"]) == ["python", "java"]
+print("ok")

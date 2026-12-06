@@ -59,6 +59,13 @@ async def main() -> None:
         for task in pending:
             task.cancel()
 
+        # Saída sem pedido de shutdown = falha: propaga o erro e sai com código != 0
+        # para o Railway reiniciar o processo.
+        if shutdown_task not in done:
+            for task in done:
+                task.result()  # relança a exceção do monitor, se houver
+            raise RuntimeError("Conexão com o Telegram encerrada inesperadamente")
+
         logger.info("🛑 Encerrando bot...")
 
     except RuntimeError as e:
@@ -90,7 +97,3 @@ if __name__ == "__main__":
     except Exception as e:
         logger.error("Erro fatal não tratado: %s", e)
         raise
-
-
-if __name__ == "__main__":
-    asyncio.run(main())

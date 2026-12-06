@@ -97,7 +97,9 @@ class SessionManager:
                 else:
                     logger.warning("⚠️  Conexão perdida! Tentando reconectar...")
                     await self._handle_reconnect()
-                    
+
+            except RuntimeError:
+                raise  # falha definitiva de reconexão: deixa o processo cair
             except Exception as e:
                 logger.error("Erro ao monitorar conexão: %s", e)
                 await asyncio.sleep(5)
