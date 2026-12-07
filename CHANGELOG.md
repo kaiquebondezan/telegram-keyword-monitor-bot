@@ -7,6 +7,34 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [1.1.0] - 2026-12-06
+
+### Added
+
+- **Resumo de promoções** — resumo automático todos os dias às 09:00 e 21:00 com o que foi detectado nas últimas 12h, agrupado por palavra-chave e com link para a mensagem original. Também avisa quando nada foi encontrado.
+- **`/resumo`** — gera o resumo das últimas 12h na hora.
+- **`/buscar <termo>`** — procura nos alertas dos últimos 30 dias.
+- **`/status`** — mostra há quanto tempo o bot está no ar, quantas palavras monitora, alertas de hoje, último alerta e próximo resumo.
+- **Histórico de alertas** — cada detecção fica salva na coleção `alerts` do MongoDB e é apagada automaticamente após 30 dias (índice TTL).
+
+### Changed
+
+- **`/adicionar` e `/remover` aceitam várias palavras** separadas por vírgula (`/adicionar tenis, camiseta, bermuda`).
+- **Match de palavras-chave** ignora acentos ("tenis" encontra "Tênis") e aceita plural ("camiseta" encontra "camisetas"), sem casar no meio de palavras ("ia" não encontra "família").
+- **Um alerta por mensagem**, listando todas as palavras encontradas (antes a mensagem era encaminhada uma vez por palavra).
+- **Textos dos comandos** reescritos, incluindo o `/ajuda`.
+- **Palavras-chave em cache** — não consulta mais o MongoDB a cada mensagem recebida.
+
+### Fixed
+
+- Alerta não era enviado quando o remetente era um canal.
+- Alerta deixava de ser enviado quando o grupo bloqueia encaminhamento.
+- Comandos disparavam se aparecessem no meio de qualquer frase.
+- Bot reiniciava sozinho após ser encerrado (bloco `__main__` duplicado).
+- Falha definitiva de reconexão deixava o processo travado em vez de encerrar para o Railway reiniciar.
+
+---
+
 ## [1.0.1] - 2026-08-07
 
 ### Fixed
@@ -106,4 +134,4 @@ Este projeto segue [Conventional Commits](https://www.conventionalcommits.org/pt
 
 ---
 
-**Última atualização:** 07 de Agosto de 2026
+**Última atualização:** 06 de Dezembro de 2026

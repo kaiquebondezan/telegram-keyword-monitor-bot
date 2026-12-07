@@ -136,8 +136,11 @@ Acesse o grupo privado configurado em `CONTROL_GROUP_ID` e use os comandos:
 |---------|-----------|
 | `/ajuda` | Mostra a lista de comandos disponíveis |
 | `/listar` | Lista todas as palavras-chave monitoradas |
-| `/adicionar <palavra>` | Adiciona uma nova palavra-chave |
-| `/remover <palavra>` | Remove uma palavra-chave |
+| `/adicionar <palavras>` | Adiciona palavras-chave (várias separadas por vírgula) |
+| `/remover <palavras>` | Remove palavras-chave (várias separadas por vírgula) |
+| `/resumo` | Resumo das promoções detectadas nas últimas 12h (também enviado automaticamente às 09:00 e 21:00) |
+| `/buscar <termo>` | Procura nos alertas dos últimos 30 dias |
+| `/status` | Mostra se o bot está online, alertas de hoje e o próximo resumo |
 
 **Exemplos:**
 

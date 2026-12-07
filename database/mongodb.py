@@ -9,20 +9,26 @@ logger = logging.getLogger(__name__)
 
 _client: motor.motor_asyncio.AsyncIOMotorClient = None
 _collection: motor.motor_asyncio.AsyncIOMotorCollection = None
+_alerts: motor.motor_asyncio.AsyncIOMotorCollection = None
+ALERT_RETENTION_DAYS = 30
 # ponytail: cache em memória das keywords, válido enquanto só este processo altera a coleção.
 # Se editar keywords direto no Mongo, reinicie o bot.
 _keywords: set[str] = set()
 
 
 async def connect() -> None:
-    global _client, _collection, _keywords
+    global _client, _collection, _alerts, _keywords
     logger.info("Conectando ao MongoDB Atlas...")
-    _client = motor.motor_asyncio.AsyncIOMotorClient(MONGO_URI)
+    # tz_aware: datas lidas do Mongo voltam com fuso (UTC), prontas para converter p/ BRT
+    _client = motor.motor_asyncio.AsyncIOMotorClient(MONGO_URI, tz_aware=True)
     db = _client["telegram_keyword_bot"]
     _collection = db["keywords"]
+    _alerts = db["alerts"]
     # ping força a conexão real — confirma que o Atlas está acessível
     await _client.admin.command("ping")
     await _collection.create_index("keyword", unique=True)
+    # TTL: o próprio Mongo apaga alertas mais antigos que ALERT_RETENTION_DAYS
+    await _alerts.create_index("created_at", expireAfterSeconds=ALERT_RETENTION_DAYS * 86400)
     docs = await _collection.find({}, {"_id": 0, "keyword": 1}).to_list(length=None)
     _keywords = {doc["keyword"] for doc in docs}
     logger.info("MongoDB Atlas conectado. %d keywords carregadas.", len(_keywords))
@@ -30,6 +36,27 @@ async def connect() -> None:
 
 async def get_keywords() -> list[str]:
     return list(_keywords)
+
+
+async def save_alert(alert: dict) -> None:
+    """Registra uma detecção para os resumos. Falha aqui não pode impedir o alerta."""
+    try:
+        await _alerts.insert_one({**alert, "created_at": datetime.now(timezone.utc)})
+    except Exception as e:
+        logger.error("Erro ao salvar alerta no histórico: %s", e)
+
+
+async def get_alerts_since(since: datetime) -> list[dict]:
+    cursor = _alerts.find({"created_at": {"$gte": since}}, {"_id": 0}).sort("created_at", 1)
+    return await cursor.to_list(length=None)
+
+
+async def count_alerts_since(since: datetime) -> int:
+    return await _alerts.count_documents({"created_at": {"$gte": since}})
+
+
+async def get_last_alert() -> dict | None:
+    return await _alerts.find_one({}, {"_id": 0}, sort=[("created_at", -1)])
 
 
 async def add_keyword(keyword: str) -> bool:
