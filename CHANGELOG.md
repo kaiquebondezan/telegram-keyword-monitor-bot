@@ -7,6 +7,17 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [1.1.1] - 2026-12-06
+
+### Changed
+
+- **Alerta de palavra encontrada** — enviado como resposta à mensagem encaminhada, com link para a original. Em grupos que bloqueiam encaminhamento, traz um trecho do texto.
+- **Textos de todos os comandos reescritos** (`/adicionar`, `/remover`, `/listar`, `/buscar`, `/status`, `/ajuda`) e mensagem de inicialização com o número de palavras monitoradas e o próximo resumo.
+- **Resumo automático com saudação** ("Bom dia! Seu resumo da noite" / "Boa noite! Seu resumo do dia").
+- `/adicionar`, `/remover` e `/buscar` sem argumento agora respondem com um exemplo de uso.
+
+---
+
 ## [1.1.0] - 2026-12-06
 
 ### Added

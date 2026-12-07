@@ -79,29 +79,72 @@ def _item_lines(alert: dict, when: str) -> list[str]:
     return [first, f"   <i>{html.escape(alert['chat'])} · {when}</i>"]
 
 
-def build_summary(alerts: list[dict], start: datetime, end: datetime, keyword_count: int) -> str:
-    """Monta o texto do resumo (HTML do Telegram)."""
-    start, end = start.astimezone(BRT), end.astimezone(BRT)
-    nxt = next_run(end)
-    nxt_day = "hoje" if nxt.date() == end.date() else "amanhã"
+def _next_label(now: datetime) -> str:
+    """'hoje às 21:00' / 'amanhã às 09:00' para o próximo resumo automático."""
+    nxt, now = next_run(now), now.astimezone(BRT)
+    return f"{'hoje' if nxt.date() == now.date() else 'amanhã'} às {nxt:%H:%M}"
 
-    header = (
-        "📊 <b>Resumo de promoções</b>\n"
-        f"🗓 {start:%d/%m %H:%M} → {end:%d/%m %H:%M}"
+
+def build_alert(
+    keywords: list[str], chat: str, sender: str, when: datetime, link: str | None,
+    text: str | None = None,
+) -> str:
+    """Alerta enviado logo abaixo da mensagem encaminhada.
+    `text` só é passado quando o encaminhamento falhou (grupo com conteúdo protegido)."""
+    lines = [f"🔔 <b>Achei: {', '.join(html.escape(k) for k in keywords)}</b>", ""]
+    if text is not None:
+        lines += [f"📝 <i>{_snippet(text)}</i>", ""]
+    lines.append(f"📍 {html.escape(chat)}")
+    if sender:
+        lines.append(f"👤 {html.escape(sender)}")
+    lines.append(f"🕐 {when.astimezone(BRT):%d/%m às %H:%M}")
+    if link:
+        lines.append(f'🔗 <a href="{html.escape(link)}">Abrir mensagem original</a>')
+    if text is not None:
+        lines += ["", "<i>Esse grupo não permite encaminhar mensagens, por isso mando só o trecho.</i>"]
+    return "\n".join(lines)
+
+
+def build_startup(keyword_count: int, now: datetime) -> str:
+    """Mensagem enviada ao grupo de controle quando o bot sobe."""
+    if keyword_count == 0:
+        watching = "Ainda não há palavras-chave cadastradas. Comece com <code>/adicionar tenis</code>."
+    else:
+        watching = f"🔎 Monitorando {plural(keyword_count, 'palavra-chave', 'palavras-chave')}"
+    return (
+        "🟢 <b>Bot no ar!</b>\n\n"
+        f"{watching}\n"
+        f"📊 Próximo resumo: {_next_label(now)}\n\n"
+        "<i>Digite /ajuda para ver os comandos.</i>"
     )
-    footer = f"⏰ Próximo resumo automático: {nxt_day} às {nxt:%H:%M}"
+
+
+def build_summary(
+    alerts: list[dict], start: datetime, end: datetime, keyword_count: int, scheduled: bool = False
+) -> str:
+    """Monta o texto do resumo (HTML do Telegram). `scheduled`: envio das 09h/21h, com saudação."""
+    start, end = start.astimezone(BRT), end.astimezone(BRT)
+
+    if scheduled and end.hour < 12:
+        title = "☀️ <b>Bom dia! Seu resumo da noite</b>"
+    elif scheduled:
+        title = "🌙 <b>Boa noite! Seu resumo do dia</b>"
+    else:
+        title = "📊 <b>Resumo das últimas 12h</b>"
+    header = f"{title}\n<i>{start:%d/%m %H:%M} → {end:%d/%m %H:%M}</i>"
+    footer = f"⏰ Próximo resumo: {_next_label(end)}"
 
     if not alerts:
         if keyword_count == 0:
             body = (
-                "🔕 Você ainda não tem palavras-chave cadastradas, então não há nada sendo monitorado.\n"
+                "🔕 Você ainda não tem palavras-chave cadastradas, então não há nada para monitorar.\n"
                 "Comece com <code>/adicionar tenis</code>, por exemplo."
             )
         else:
             kws = plural(keyword_count, "palavra-chave", "palavras-chave")
             body = (
-                "😴 Nenhuma promoção encontrada nas últimas 12h.\n"
-                f"Sigo de olho nas suas {kws}. Se algo aparecer, você recebe o alerta na hora."
+                "😴 Nada por aqui nas últimas 12h.\n"
+                f"Sigo de olho nas suas {kws}. Se algo aparecer, aviso na hora."
             )
         return f"{header}\n\n{body}\n\n{footer}"
 
@@ -122,7 +165,7 @@ def build_summary(alerts: list[dict], start: datetime, end: datetime, keyword_co
         sections.append("\n".join(lines))
 
     total = (
-        f"✅ <b>{plural(len(alerts), 'promoção detectada', 'promoções detectadas')}</b> "
+        f"✅ <b>Total: {plural(len(alerts), 'promoção', 'promoções')}</b> "
         f"em {plural(len(by_keyword), 'palavra-chave', 'palavras-chave')}"
     )
     return f"{header}\n\n" + "\n\n".join(sections) + f"\n\n{total}\n{footer}"
@@ -133,14 +176,13 @@ def build_search(found: list[dict], term: str, days: int, limit: int = 15) -> st
     t = html.escape(term)
     if not found:
         return (
-            f"🔎 Nada encontrado para <b>{t}</b> nos últimos {days} dias.\n\n"
-            "💡 O histórico guarda só as mensagens que geraram alerta. "
+            f"🔎 Não encontrei nada com <b>{t}</b> nos últimos {days} dias.\n\n"
+            "💡 A busca olha só as mensagens que já geraram alerta. "
             f"Se ainda não monitora essa palavra, use <code>/adicionar {t}</code>."
         )
     shown = list(reversed(found))[:limit]
-    header = f"🔎 <b>{plural(len(found), 'resultado', 'resultados')}</b> para <b>{t}</b> nos últimos {days} dias"
-    if len(found) > limit:
-        header += f"\n<i>Mostrando os {limit} mais recentes</i>"
+    header = f"🔎 <b>{plural(len(found), 'resultado', 'resultados')} para “{t}”</b>\n<i>Últimos {days} dias"
+    header += f", mostrando os {limit} mais recentes</i>" if len(found) > limit else "</i>"
     lines = [header, ""]
     for alert in shown:
         lines += _item_lines(alert, f"{alert['created_at'].astimezone(BRT):%d/%m %H:%M}")
@@ -159,15 +201,14 @@ def build_status(
         )
     else:
         last = f"nenhum nos últimos {db.ALERT_RETENTION_DAYS} dias"
-    nxt = next_run(now)
     return "\n".join([
-        "🟢 <b>Bot online</b>",
+        "🟢 <b>Tudo funcionando</b>",
         "",
         f"⏱ No ar há {_duration(now - started_at)} <i>(desde {_day_label(started_at, now)})</i>",
         f"🔎 Monitorando {plural(keyword_count, 'palavra-chave', 'palavras-chave')}",
         f"🔔 Alertas hoje: <b>{alerts_today}</b>",
         f"🕒 Último alerta: {last}",
-        f"📊 Próximo resumo: {_day_label(nxt, now)}",
+        f"📊 Próximo resumo: {_next_label(now)}",
     ])
 
 
@@ -186,11 +227,11 @@ def split_message(text: str, limit: int = TELEGRAM_LIMIT) -> list[str]:
     return chunks
 
 
-async def send_summary(client, now: datetime | None = None) -> None:
+async def send_summary(client, now: datetime | None = None, scheduled: bool = False) -> None:
     end = (now or datetime.now(BRT)).astimezone(BRT)
     start = end - WINDOW
     alerts = await db.get_alerts_since(start)
-    text = build_summary(alerts, start, end, len(await db.get_keywords()))
+    text = build_summary(alerts, start, end, len(await db.get_keywords()), scheduled)
     for chunk in split_message(text):
         await client.send_message(CONTROL_GROUP_ID, chunk, parse_mode="html", link_preview=False)
     logger.info("Resumo enviado: %d alertas entre %s e %s", len(alerts), start, end)
@@ -207,6 +248,6 @@ async def run_scheduler(client) -> None:
         await asyncio.sleep(max(0.0, (run - datetime.now(BRT)).total_seconds()))
         last = run  # evita enviar duas vezes se o sleep acordar alguns ms antes
         try:
-            await send_summary(client, now=run)
+            await send_summary(client, now=run, scheduled=True)
         except Exception as e:
             logger.error("Falha ao enviar resumo agendado: %s", e)

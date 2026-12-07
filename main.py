@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import signal
+from datetime import datetime
 
 import database.mongodb as db
 import handlers.command_handler as command_handler
@@ -45,7 +46,8 @@ async def main() -> None:
 
         # Mensagem de inicialização
         try:
-            await client.send_message(CONTROL_GROUP_ID, "🟢 Bot iniciado e aguardando mensagens.")
+            startup = summary.build_startup(len(await db.get_keywords()), datetime.now(summary.BRT))
+            await client.send_message(CONTROL_GROUP_ID, startup, parse_mode="html")
         except Exception as e:
             logger.warning("⚠️  Não foi possível enviar mensagem de startup: %s", e)
 
