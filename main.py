@@ -5,6 +5,7 @@ import signal
 import database.mongodb as db
 import handlers.command_handler as command_handler
 import handlers.message_handler as message_handler
+import summary
 from config import API_HASH, API_ID, CONTROL_GROUP_ID
 from session_manager import SessionManager
 
@@ -40,6 +41,7 @@ async def main() -> None:
         run_task = asyncio.create_task(client.run_until_disconnected())
         monitor_task = asyncio.create_task(session_mgr.maintain_connection())
         shutdown_task = asyncio.create_task(shutdown_event.wait())
+        summary_task = asyncio.create_task(summary.run_scheduler(client))
 
         # Mensagem de inicialização
         try:
@@ -51,7 +53,7 @@ async def main() -> None:
 
         # Aguarda qualquer um dos eventos (desconexão, shutdown, etc)
         done, pending = await asyncio.wait(
-            [run_task, monitor_task, shutdown_task],
+            [run_task, monitor_task, shutdown_task, summary_task],
             return_when=asyncio.FIRST_COMPLETED
         )
 

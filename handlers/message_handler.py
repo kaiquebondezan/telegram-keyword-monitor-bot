@@ -28,6 +28,17 @@ def match_keywords(text: str, keywords: list[str]) -> list[str]:
     return [kw for kw in keywords if re.search(rf"(?<!\w){re.escape(_normalize(kw))}", text)]
 
 
+def message_link(event) -> str | None:
+    """Link t.me para a mensagem original. Grupos básicos e chats privados não têm link."""
+    username = getattr(event.chat, "username", None)
+    if username:
+        return f"https://t.me/{username}/{event.message.id}"
+    chat_id = str(event.chat_id)
+    if chat_id.startswith("-100"):  # supergrupo/canal privado: só abre para quem é membro
+        return f"https://t.me/c/{chat_id[4:]}/{event.message.id}"
+    return None
+
+
 def register(client: TelegramClient) -> None:
     @client.on(events.NewMessage(incoming=True))
     async def handle_message(event):
@@ -41,6 +52,14 @@ def register(client: TelegramClient) -> None:
 
         chat_name = get_display_name(event.chat) or str(event.chat_id)
         logger.info("Match encontrado em '%s': keywords=%s", chat_name, matched)
+
+        # Histórico para o resumo de 12h (texto cru, sem a marcação do Telethon)
+        await db.save_alert({
+            "keywords": matched,
+            "chat": chat_name,
+            "text": " ".join(event.message.message.split())[:500],
+            "link": message_link(event),
+        })
 
         # Chats com conteúdo protegido não permitem forward; o alerta segue mesmo assim
         try:

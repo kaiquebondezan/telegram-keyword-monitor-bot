@@ -1,0 +1,72 @@
+"""Teste rápido do resumo de promoções. Rode: python test_summary.py"""
+import os
+from datetime import datetime, timedelta
+
+for var, val in {"API_ID": "1", "API_HASH": "x", "MONGO_URI": "mongodb://x", "CONTROL_GROUP_ID": "-1"}.items():
+    os.environ.setdefault(var, val)
+
+from handlers.command_handler import parse_keywords
+from summary import BRT, _duration, build_search, build_status, build_summary, next_run, split_message
+
+d = lambda day, h, m=0: datetime(2026, 12, day, h, m, tzinfo=BRT)
+
+# Agenda: 09h e 21h, sempre estritamente depois de "agora"
+assert next_run(d(6, 8, 59)) == d(6, 9)
+assert next_run(d(6, 9)) == d(6, 21)
+assert next_run(d(6, 15)) == d(6, 21)
+assert next_run(d(6, 21)) == d(7, 9)
+assert next_run(d(6, 23)) == d(7, 9)
+
+start, end = d(5, 21), d(6, 9)
+
+# Sem promoções
+empty = build_summary([], start, end, keyword_count=3)
+assert "Nenhuma promoção encontrada" in empty and "3 palavras-chave" in empty
+assert "hoje às 21:00" in empty
+assert "/adicionar tenis" in build_summary([], start, end, keyword_count=0)
+
+# Com promoções: agrupa por keyword, escapa HTML, mostra link e "ontem"
+alerts = [
+    {"keywords": ["tenis"], "chat": "Ofertas <BR>", "text": "Tênis Nike & cia", "link": "https://t.me/x/1",
+     "created_at": d(5, 22, 14)},
+    {"keywords": ["tenis", "nike"], "chat": "Promo", "text": "Nike Air " + "x" * 200, "link": None,
+     "created_at": d(6, 7, 2)},
+]
+text = build_summary(alerts, start, end, keyword_count=2)
+assert "🔹 <b>tenis</b> · 2 promoções" in text
+assert "🔹 <b>nike</b> · 1 promoção" in text
+assert text.index("<b>tenis</b>") < text.index("<b>nike</b>")  # mais promoções primeiro
+assert '<a href="https://t.me/x/1">Tênis Nike &amp; cia</a>' in text
+assert "Ofertas &lt;BR&gt; · ontem, 22:14" in text
+assert "Promo · 07:02" in text
+assert "…" in text  # texto longo truncado
+assert "2 promoções detectadas</b> em 2 palavras-chave" in text
+
+# Quebra em mensagens sem cortar linha
+long_text = "\n".join(f"linha {i} " + "y" * 50 for i in range(200))
+chunks = split_message(long_text)
+assert len(chunks) > 1 and all(len(c) <= 4096 for c in chunks)
+assert "\n".join(chunks) == long_text
+
+# /adicionar e /remover com várias palavras
+assert parse_keywords("Tenis, camiseta ,, tenis ") == ["tenis", "camiseta"]
+assert parse_keywords("machine learning") == ["machine learning"]
+assert parse_keywords(" , ") == []
+
+# /buscar
+assert "Nada encontrado para <b>tv</b>" in build_search([], "tv", 30)
+found = build_search(alerts, "nike", 30, limit=1)
+assert "2 resultados</b> para <b>nike</b>" in found and "Mostrando os 1 mais recentes" in found
+assert "Promo · 06/12 07:02" in found and "Ofertas" not in found  # mais recente primeiro
+
+# /status
+assert _duration(timedelta(days=2, hours=3, minutes=5)) == "2 dias e 3h"
+assert _duration(timedelta(hours=3, minutes=12)) == "3h e 12min"
+assert _duration(timedelta(seconds=30)) == "menos de 1min"
+status = build_status(d(4, 10, 15), d(6, 15), 5, 3, alerts[1])
+assert "No ar há 2 dias e 4h <i>(desde 04/12 às 10:15)</i>" in status
+assert "5 palavras-chave" in status and "Alertas hoje: <b>3</b>" in status
+assert "Último alerta: hoje às 07:02 · <b>tenis, nike</b> em Promo" in status
+assert "Próximo resumo: hoje às 21:00" in status
+assert "nenhum nos últimos 30 dias" in build_status(d(6, 8), d(6, 9), 0, 0, None)
+print("ok")
