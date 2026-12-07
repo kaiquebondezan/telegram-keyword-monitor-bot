@@ -1,16 +1,15 @@
 import logging
 import re
 import unicodedata
-from datetime import timezone, timedelta
 
 from telethon import TelegramClient, events
 from telethon.utils import get_display_name
 
 import database.mongodb as db
+import summary
 from config import CONTROL_GROUP_ID
 
 logger = logging.getLogger(__name__)
-BRT = timezone(timedelta(hours=-3))
 
 
 def _normalize(s: str) -> str:
@@ -53,36 +52,35 @@ def register(client: TelegramClient) -> None:
         chat_name = get_display_name(event.chat) or str(event.chat_id)
         logger.info("Match encontrado em '%s': keywords=%s", chat_name, matched)
 
-        # Histórico para o resumo de 12h (texto cru, sem a marcação do Telethon)
-        await db.save_alert({
-            "keywords": matched,
-            "chat": chat_name,
-            "text": " ".join(event.message.message.split())[:500],
-            "link": message_link(event),
-        })
+        # Texto cru (sem a marcação do Telethon), usado no histórico e no alerta sem forward
+        text = " ".join(event.message.message.split())[:500]
+        link = message_link(event)
+        await db.save_alert({"keywords": matched, "chat": chat_name, "text": text, "link": link})
 
         # Chats com conteúdo protegido não permitem forward; o alerta segue mesmo assim
+        forwarded = None
         try:
-            await client.forward_messages(CONTROL_GROUP_ID, event.message)
+            forwarded = await client.forward_messages(CONTROL_GROUP_ID, event.message)
         except Exception as e:
             logger.warning("Falha ao encaminhar mensagem de '%s': %s", chat_name, e)
 
         try:
-            # Remetente pode ser User ou Channel (posts de canal / admin anônimo)
+            # Remetente pode ser User ou Channel; em posts de canal é o próprio canal (não repete)
             sender = await event.get_sender()
-            sender_name = get_display_name(sender) if sender else ""
-            username = getattr(sender, "username", None)
-            if username:
-                sender_name += f" (@{username})"
+            sender_name = ""
+            if sender and get_display_name(sender) != chat_name:
+                sender_name = get_display_name(sender)
+                if getattr(sender, "username", None):
+                    sender_name += f" (@{sender.username})"
 
-            date_str = event.message.date.astimezone(BRT).strftime("%d/%m/%Y %H:%M")
-
-            alert = f"🔔 Palavra(s) detectada(s): {', '.join(matched)}\n📍 Chat: {chat_name}"
-            if sender_name:
-                alert += f"\n👤 De: {sender_name}"
-            alert += f"\n🕐 {date_str}"
-
-            # parse_mode=None: nomes com _ ou * não viram formatação
-            await client.send_message(CONTROL_GROUP_ID, alert, parse_mode=None)
+            alert = summary.build_alert(
+                matched, chat_name, sender_name, event.message.date, link,
+                text=None if forwarded else text,
+            )
+            # Responde à mensagem encaminhada para os dois ficarem juntos no grupo
+            await client.send_message(
+                CONTROL_GROUP_ID, alert, parse_mode="html", link_preview=False,
+                reply_to=forwarded.id if forwarded else None,
+            )
         except Exception as e:
             logger.error("Falha ao enviar alerta (keywords=%s): %s", matched, e)

@@ -6,7 +6,8 @@ for var, val in {"API_ID": "1", "API_HASH": "x", "MONGO_URI": "mongodb://x", "CO
     os.environ.setdefault(var, val)
 
 from handlers.command_handler import parse_keywords
-from summary import BRT, _duration, build_search, build_status, build_summary, next_run, split_message
+from summary import (BRT, _duration, build_alert, build_search, build_startup, build_status, build_summary,
+                     next_run, split_message)
 
 d = lambda day, h, m=0: datetime(2026, 12, day, h, m, tzinfo=BRT)
 
@@ -21,7 +22,7 @@ start, end = d(5, 21), d(6, 9)
 
 # Sem promoções
 empty = build_summary([], start, end, keyword_count=3)
-assert "Nenhuma promoção encontrada" in empty and "3 palavras-chave" in empty
+assert "Nada por aqui nas últimas 12h" in empty and "3 palavras-chave" in empty
 assert "hoje às 21:00" in empty
 assert "/adicionar tenis" in build_summary([], start, end, keyword_count=0)
 
@@ -40,7 +41,7 @@ assert '<a href="https://t.me/x/1">Tênis Nike &amp; cia</a>' in text
 assert "Ofertas &lt;BR&gt; · ontem, 22:14" in text
 assert "Promo · 07:02" in text
 assert "…" in text  # texto longo truncado
-assert "2 promoções detectadas</b> em 2 palavras-chave" in text
+assert "Total: 2 promoções</b> em 2 palavras-chave" in text
 
 # Quebra em mensagens sem cortar linha
 long_text = "\n".join(f"linha {i} " + "y" * 50 for i in range(200))
@@ -54,9 +55,9 @@ assert parse_keywords("machine learning") == ["machine learning"]
 assert parse_keywords(" , ") == []
 
 # /buscar
-assert "Nada encontrado para <b>tv</b>" in build_search([], "tv", 30)
+assert "Não encontrei nada com <b>tv</b>" in build_search([], "tv", 30)
 found = build_search(alerts, "nike", 30, limit=1)
-assert "2 resultados</b> para <b>nike</b>" in found and "Mostrando os 1 mais recentes" in found
+assert "2 resultados para “nike”</b>" in found and "mostrando os 1 mais recentes" in found
 assert "Promo · 06/12 07:02" in found and "Ofertas" not in found  # mais recente primeiro
 
 # /status
@@ -69,4 +70,21 @@ assert "5 palavras-chave" in status and "Alertas hoje: <b>3</b>" in status
 assert "Último alerta: hoje às 07:02 · <b>tenis, nike</b> em Promo" in status
 assert "Próximo resumo: hoje às 21:00" in status
 assert "nenhum nos últimos 30 dias" in build_status(d(6, 8), d(6, 9), 0, 0, None)
+
+# Saudação só nos resumos automáticos
+assert "Bom dia! Seu resumo da noite" in build_summary([], start, end, 1, scheduled=True)
+assert "Boa noite! Seu resumo do dia" in build_summary([], d(6, 9), d(6, 21), 1, scheduled=True)
+assert "Resumo das últimas 12h" in build_summary([], start, end, 1)
+
+# Alerta: com forward (sem trecho) e sem forward (com trecho e aviso)
+a = build_alert(["tenis", "nike"], "Ofertas <BR>", "Ana (@ana)", d(6, 14, 5), "https://t.me/x/1")
+assert "🔔 <b>Achei: tenis, nike</b>" in a and "📍 Ofertas &lt;BR&gt;" in a and "👤 Ana (@ana)" in a
+assert "🕐 06/12 às 14:05" in a and 'href="https://t.me/x/1"' in a and "📝" not in a
+b = build_alert(["tenis"], "Canal", "", d(6, 14, 5), None, text="Tênis barato")
+assert "📝 <i>Tênis barato</i>" in b and "não permite encaminhar" in b
+assert "👤" not in b and "🔗" not in b
+
+# Mensagem de inicialização
+assert "Monitorando 5 palavras-chave" in build_startup(5, d(6, 15)) and "hoje às 21:00" in build_startup(5, d(6, 15))
+assert "/adicionar tenis" in build_startup(0, d(6, 22)) and "amanhã às 09:00" in build_startup(0, d(6, 22))
 print("ok")
