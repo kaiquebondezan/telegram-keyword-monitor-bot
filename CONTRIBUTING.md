@@ -30,7 +30,7 @@ Encontrou um bug? Abra uma **Issue** no GitHub:
 4. **Esperado vs. Observado:** Qual era o comportamento esperado?
 5. **Ambiente:**
    ```
-   - Python: 3.9
+   - Python: 3.11
    - OS: Windows 10
    - Telethon: 1.34.0
    ```
