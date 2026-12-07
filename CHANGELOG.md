@@ -7,6 +7,22 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [1.1.2] - 2026-12-06
+
+### Removed
+
+- Scripts de migração já usados (`check_database.py`, `check_session.py`, `check_keywords.py`) e `generate_session.py`, que repetia o `setup_session.py`.
+- Documentos que repetiam o CHANGELOG (`CHANGES.md`, `COMPARISON.md`, `TELETHON_IMPROVEMENTS.md`).
+- `mise.toml`: o Railway ignora esse arquivo; o build usa a variável `MISE_PYTHON_GITHUB_ATTESTATIONS=false`.
+- Dependências não usadas: `pyrogram` e `tgcrypto`.
+- `__pycache__/` do repositório; agora fica no `.gitignore`.
+
+### Changed
+
+- **README reescrito** com o passo a passo de instalação (API do Telegram, MongoDB Atlas, grupo de controle, login), deploy no Railway, comandos, como a busca funciona e problemas comuns.
+
+---
+
 ## [1.1.1] - 2026-12-06
 
 ### Changed

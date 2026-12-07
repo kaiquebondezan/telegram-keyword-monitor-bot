@@ -1,330 +1,259 @@
 # telegram-keyword-monitor-bot
 
-<div align="center">
-
-![Python](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Status](https://img.shields.io/badge/status-active-success)
 
-Um bot Telegram inteligente para monitorar palavras-chave em chats e canais, com alertas automáticos em tempo real.
+Monitor de palavras-chave para o Telegram. Ele lê os grupos e canais em que você está e, quando aparece uma palavra da sua lista, avisa num grupo privado seu. Foi feito para **caçar promoções**: você entra em vários grupos de ofertas, cadastra `tenis`, `air fryer`, `notebook`, e recebe só o que interessa.
 
-[Sobre](#sobre) • [Features](#features) • [Instalação](#instalação) • [Uso](#uso) • [Estrutura](#estrutura) • [Contribuindo](#contribuindo) • [Licença](#licença)
-
-</div>
+[Como funciona](#como-funciona) · [Instalação](#instalação) · [Deploy no Railway](#deploy-no-railway) · [Comandos](#comandos) · [Problemas comuns](#problemas-comuns)
 
 ---
 
-## Sobre
+## Como funciona
 
-**telegram-keyword-monitor-bot** é um bot automático que monitora mensagens em múltiplos chats e canais do Telegram. Sempre que uma palavra-chave configurada é detectada, o bot encaminha a mensagem original para um grupo de controle e envia um alerta detalhado com informações como:
+O bot roda **na sua própria conta do Telegram** (um *userbot*, via [Telethon](https://docs.telethon.dev/)), não como um bot do BotFather. Por isso ele enxerga todos os grupos e canais em que você já está, sem precisar ser adicionado a eles.
 
-- A palavra-chave encontrada
-- O chat onde a mensagem foi enviada
-- Quem enviou a mensagem (nome e username, se disponível)
-- Data e hora da detecção (em BRT)
+Quando uma mensagem bate com uma palavra-chave, o bot encaminha a mensagem para o seu **grupo de controle** e responde a ela com um alerta:
 
-**Problema resolvido:** Permite que você acompanhe tópicos ou termos específicos de interesse em diversos chats simultaneamente, sem precisar permanecer conectado em todos eles.
+```
+🔔 Achei: tenis
 
----
+📍 Promoções Tech
+👤 João Silva (@joao)
+🕐 06/12 às 14:05
+🔗 Abrir mensagem original
+```
 
-## Features
+Todo dia às **09:00** e às **21:00** (horário de Brasília) chega um resumo do que apareceu nas últimas 12h:
 
-✨ **Monitoramento em Tempo Real** — Detecta palavras-chave instantaneamente em mensagens recebidas
+```
+☀️ Bom dia! Seu resumo da noite
+05/12 21:00 → 06/12 09:00
 
-🔔 **Alertas Detalhados** — Inclui contexto completo (chat, usuário, horário, conteúdo original)
+🔹 tenis · 2 promoções
+• 🔥 Tênis Nike Revolution 7 por R$ 199,90 no Pix…
+   Promoções Tech · ontem, 22:14
+• Tênis Adidas Run 50% off só hoje
+   Ofertas BR · 07:02
 
-📝 **Gerenciamento Dinâmico** — Adicione e remova palavras-chave sem reiniciar o bot
+✅ Total: 2 promoções em 1 palavra-chave
+⏰ Próximo resumo: hoje às 21:00
+```
 
-💾 **Persistência em MongoDB** — Palavras-chave e sessão armazenadas em banco de dados
+### Recursos
 
-🔐 **Autenticação Segura** — Usa Telethon com session strings para conectar com sua conta Telegram
+- **Busca tolerante:** acentos e maiúsculas não importam (`tenis` encontra "TÊNIS") e o plural conta (`camiseta` encontra "camisetas"). O bot não confunde pedaços de palavras: `ia` não encontra "família".
+- **Lista gerenciada pelo próprio Telegram:** adicione e remova palavras com comandos, sem reiniciar nada.
+- **Resumos automáticos** às 09:00 e 21:00, e sob demanda com `/resumo`.
+- **Histórico de 30 dias**, pesquisável com `/buscar`.
+- **Tudo salvo no MongoDB:** palavras-chave, sessão do Telegram e histórico de alertas.
 
-🚀 **Assíncrono** — Construído com async/await para máxima eficiência
-
----
-
-## Pré-requisitos
-
-- **Python 3.9 ou superior**
-- **Conta Telegram** (sua conta pessoal será usada como bot)
-- **Chave API Telegram** (API_ID e API_HASH) — Obtenha em [my.telegram.org](https://my.telegram.org)
-- **MongoDB Atlas** — Conta gratuita em [mongodb.com/cloud/atlas](https://mongodb.com/cloud/atlas)
+> ⚠️ **Antes de usar**
+> - O bot age com a sua conta pessoal. Use com bom senso: ele só lê mensagens e escreve no seu grupo de controle, mas automação em contas de usuário fica a critério dos [termos do Telegram](https://telegram.org/tos).
+> - A **sessão** salva no MongoDB dá acesso total à sua conta. Não compartilhe a `MONGO_URI` nem o banco. Se desconfiar de vazamento, encerre a sessão em *Configurações > Dispositivos* no Telegram.
 
 ---
 
 ## Instalação
 
-### 1. Clone o repositório
+Você vai precisar de:
+- **Python 3.10 ou superior**
+- Uma **conta do Telegram**
+- Uma conta gratuita no **[MongoDB Atlas](https://www.mongodb.com/cloud/atlas)**
+
+### 1. Crie as credenciais da API do Telegram
+
+1. Entre em [my.telegram.org](https://my.telegram.org) com o seu número.
+2. Clique em **API development tools** e crie um app. Nome e descrição podem ser qualquer coisa.
+3. Anote o **`api_id`** e o **`api_hash`**.
+
+### 2. Crie o banco no MongoDB Atlas
+
+1. Crie um cluster gratuito (**M0**).
+2. Em **Database Access**, crie um usuário com senha.
+3. Em **Network Access**, libere o seu IP. Se for rodar no Railway ou em outra nuvem, use `0.0.0.0/0`.
+4. Em **Connect > Drivers**, copie a string de conexão (`mongodb+srv://...`) e coloque a senha do usuário no lugar de `<password>`.
+
+O bot cria sozinho o banco `telegram_keyword_bot` e as coleções que precisa.
+
+### 3. Crie o grupo de controle
+
+É onde chegam os alertas e onde você digita os comandos.
+
+1. No Telegram, crie um grupo só com você. Se o Telegram exigir mais um membro, adicione alguém e remova logo depois.
+2. Descubra o **ID do grupo**, que é um número negativo como `-1001234567890`. Duas formas:
+   - Abra o grupo em [web.telegram.org/a](https://web.telegram.org/a). O ID aparece no fim do endereço, depois do `#`.
+   - Ou adicione temporariamente um bot como o [@RawDataBot](https://t.me/RawDataBot): ele responde com os dados do chat (procure `"chat": {"id": ...}`). Depois remova o bot.
+
+### 4. Baixe o projeto e instale as dependências
 
 ```bash
-git clone https://github.com/seu-usuario/telegram-keyword-monitor-bot.git
+git clone https://github.com/kaiquebondezan/telegram-keyword-monitor-bot.git
 cd telegram-keyword-monitor-bot
-```
 
-### 2. Crie um ambiente virtual
-
-```bash
+python -m venv venv
 # Windows
-python -m venv venv
 venv\Scripts\activate
-
 # Linux/macOS
-python3 -m venv venv
 source venv/bin/activate
-```
 
-### 3. Instale as dependências
-
-```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configure as variáveis de ambiente
+### 5. Configure o `.env`
 
-Crie um arquivo `.env` na raiz do projeto:
-
-```env
-# API Telegram — Obtenha em https://my.telegram.org
-API_ID=12345678
-API_HASH=abcdef1234567890abcdef1234567890
-
-# MongoDB Atlas — String de conexão
-# Formato: mongodb+srv://usuario:senha@cluster.mongodb.net/?retryWrites=true&w=majority
-MONGO_URI=mongodb+srv://seu-usuario:sua-senha@seu-cluster.mongodb.net/?retryWrites=true&w=majority
-
-# ID do grupo de controle (use um grupo privado pessoal)
-# Obtenha o ID usando: /id (de um bot que responde comandos)
-CONTROL_GROUP_ID=-1001234567890
-```
-
-**Guia de variáveis de ambiente:**
-
-| Variável | Tipo | Descrição | Exemplo |
-|----------|------|-----------|---------|
-| `API_ID` | int | ID da sua aplicação Telegram | `12345678` |
-| `API_HASH` | string | Hash da sua aplicação Telegram | `abcdef1234567890abcdef1234567890` |
-| `MONGO_URI` | string | String de conexão MongoDB Atlas | `mongodb+srv://user:pass@cluster.mongodb.net/?retryWrites=true&w=majority` |
-| `CONTROL_GROUP_ID` | int | ID do grupo de controle (negativo para grupos) | `-1001234567890` |
-
----
-
-## Como Usar
-
-### 1. Configure a sessão Telegram
-
-Execute este script uma única vez para autenticar com sua conta Telegram:
-
-```bash
-python setup_session.py
-```
-
-Siga as instruções na tela para confirmar o login. A sessão será salva automaticamente no MongoDB.
-
-### 2. Inicie o bot
-
-```bash
-python main.py
-```
-
-Você deve ver logs indicando que o bot está ativo e aguardando mensagens.
-
-### 3. Use os comandos no grupo de controle
-
-Acesse o grupo privado configurado em `CONTROL_GROUP_ID` e use os comandos:
-
-| Comando | Descrição |
-|---------|-----------|
-| `/ajuda` | Mostra a lista de comandos disponíveis |
-| `/listar` | Lista todas as palavras-chave monitoradas |
-| `/adicionar <palavras>` | Adiciona palavras-chave (várias separadas por vírgula) |
-| `/remover <palavras>` | Remove palavras-chave (várias separadas por vírgula) |
-| `/resumo` | Resumo das promoções detectadas nas últimas 12h (também enviado automaticamente às 09:00 e 21:00) |
-| `/buscar <termo>` | Procura nos alertas dos últimos 30 dias |
-| `/status` | Mostra se o bot está online, alertas de hoje e o próximo resumo |
-
-**Exemplos:**
-
-```
-/adicionar python
-/adicionar "machine learning"
-/remover python
-/listar
-```
-
----
-
-## Estrutura do Projeto
-
-```
-telegram-keyword-monitor-bot/
-│
-├── main.py                    # Entry point do bot, inicializa e mantém conexão
-│
-├── config.py                  # Carrega variáveis de ambiente
-│
-├── setup_session.py           # Script para autenticar com Telegram (uso único)
-├── generate_session.py        # Utilitário para gerar nova sessão se necessário
-│
-├── database/                  # Gerenciamento do banco de dados
-│   ├── __init__.py
-│   └── mongodb.py             # Funções para conectar, consultar e persistir dados
-│
-├── handlers/                  # Manipuladores de eventos Telegram
-│   ├── __init__.py
-│   ├── command_handler.py     # Processa comandos (/listar, /adicionar, etc)
-│   └── message_handler.py     # Monitora mensagens e detecta keywords
-│
-├── requirements.txt           # Dependências do projeto
-├── .env.example               # Modelo de variáveis de ambiente
-├── .gitignore                 # Arquivos ignorados no Git
-├── LICENSE                    # Licença MIT
-└── README.md                  # Este arquivo
-```
-
-### Descrição dos arquivos principais
-
-**main.py** — Inicializa o bot, conecta ao MongoDB, restaura a sessão Telegram e registra os handlers de eventos.
-
-**config.py** — Centraliza todas as configurações lidas do arquivo `.env` para fácil acesso.
-
-**setup_session.py** — Realiza autenticação interativa com Telegram. Deve ser executado uma vez para gerar e salvar a sessão.
-
-**database/mongodb.py** — Fornece funções assíncronas para:
-- Conectar ao MongoDB Atlas
-- Recuperar, adicionar e remover palavras-chave
-- Gerenciar a session string
-
-**handlers/command_handler.py** — Registra listeners para comandos específicos no grupo de controle.
-
-**handlers/message_handler.py** — Monitora todas as mensagens recebidas, detecta keywords e envia alertas.
-
----
-
-## Desenvolvendo Localmente
-
-### 1. Clone e configure
-
-```bash
-git clone https://github.com/seu-usuario/telegram-keyword-monitor-bot.git
-cd telegram-keyword-monitor-bot
-python -m venv venv
-source venv/bin/activate  # ou venv\Scripts\activate no Windows
-pip install -r requirements.txt
-```
-
-### 2. Configure o `.env`
-
-Copie `.env.example` para `.env` e preencha com seus valores:
+Copie o modelo e preencha com os dados dos passos anteriores:
 
 ```bash
 cp .env.example .env
-# Edite .env com seus dados
 ```
 
-### 3. Autentique com Telegram
+| Variável | O que é | Exemplo |
+|---|---|---|
+| `API_ID` | `api_id` do passo 1 | `12345678` |
+| `API_HASH` | `api_hash` do passo 1 | `0123456789abcdef0123456789abcdef` |
+| `MONGO_URI` | String de conexão do passo 2 | `mongodb+srv://usuario:senha@cluster0.xxxxx.mongodb.net/` |
+| `CONTROL_GROUP_ID` | ID do grupo do passo 3 | `-1001234567890` |
+
+O `.env` está no `.gitignore` e nunca deve ir para o repositório.
+
+### 6. Faça login no Telegram (uma vez só)
 
 ```bash
 python setup_session.py
 ```
 
-### 4. Inicie o bot
+O script pede o seu número, o código que o Telegram envia e, se você tiver, a senha de verificação em duas etapas. A sessão fica salva no MongoDB, então você não precisa repetir esse passo, nem mesmo no deploy.
+
+### 7. Inicie o bot
 
 ```bash
 python main.py
 ```
 
-### 5. Monitorar logs
+Em alguns segundos chega no grupo de controle:
 
-O bot mostra logs em tempo real no console. Você pode configurar diferentes níveis de log editando `main.py`:
+```
+🟢 Bot no ar!
 
-```python
-logging.basicConfig(
-    level=logging.DEBUG,  # DEBUG, INFO, WARNING, ERROR
-    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
-)
+Ainda não há palavras-chave cadastradas. Comece com /adicionar tenis.
+📊 Próximo resumo: hoje às 21:00
+```
+
+Agora é só cadastrar o que você quer acompanhar:
+
+```
+/adicionar tenis, air fryer, notebook
 ```
 
 ---
 
-## Troubleshooting
+## Deploy no Railway
+
+Para o bot ficar ligado 24h sem depender do seu computador:
+
+1. Faça os passos 1 a 6 da instalação. O login (`setup_session.py`) precisa ser feito no seu computador uma vez; depois o Railway usa a sessão salva no MongoDB.
+2. No [Railway](https://railway.app), crie um projeto a partir do seu fork deste repositório.
+3. Em **Variables**, cadastre as 4 variáveis do `.env` e também:
+   ```
+   MISE_PYTHON_GITHUB_ATTESTATIONS=false
+   ```
+   Sem ela, o build pode falhar ao instalar o Python com o erro *"No GitHub artifact attestations found"*.
+4. O Railway detecta o projeto Python e roda `python main.py`. Se ele pedir um comando de start, use esse.
+
+A cada push na `main`, o Railway faz o deploy de novo sozinho.
+
+> ⚠️ **Não rode o bot no seu computador e no Railway ao mesmo tempo.** As duas cópias usariam a mesma sessão, e o Telegram derruba sessões conectadas em dois lugares (erro `AuthKeyDuplicated`). Se isso acontecer, rode `python setup_session.py` de novo.
+
+---
+
+## Comandos
+
+Todos funcionam só dentro do grupo de controle. Como o bot roda na sua conta, os comandos não aparecem no menu do `/`: digite o comando inteiro.
+
+| Comando | O que faz |
+|---|---|
+| `/adicionar <palavras>` | Começa a monitorar. Separe várias com vírgula. |
+| `/remover <palavras>` | Para de monitorar. |
+| `/listar` | Mostra as palavras-chave cadastradas. |
+| `/resumo` | Promoções encontradas nas últimas 12h. |
+| `/buscar <termo>` | Procura nos alertas dos últimos 30 dias. |
+| `/status` | Mostra se o bot está funcionando, os alertas de hoje e o próximo resumo. |
+| `/ajuda` | Lista os comandos. |
+
+Exemplos:
+
+```
+/adicionar tenis
+/adicionar air fryer, notebook gamer, whey
+/remover whey
+/buscar air fryer
+```
+
+### Como a busca funciona
+
+| Palavra-chave | Encontra | Não encontra |
+|---|---|---|
+| `tenis` | "Tênis", "TENIS", "tênis infantis" | — |
+| `camiseta` | "camisetas", "Camiseta" | "subcamiseta" |
+| `ia` | "IA generativa" | "família", "via" |
+| `air fryer` | "Air Fryer Mondial" | "air" sozinho |
+
+Para não confundir pedaços de palavras, a palavra-chave precisa estar no **começo** de uma palavra da mensagem. Por isso `tenis` também encontra "tenista".
+
+---
+
+## Estrutura do projeto
+
+```
+├── main.py                  # Inicia o bot: MongoDB, sessão, handlers e agenda dos resumos
+├── config.py                # Lê as variáveis do .env
+├── setup_session.py         # Login no Telegram (rodar uma vez)
+├── session_manager.py       # Conexão com o Telegram usando a sessão salva
+├── summary.py               # Resumos, agenda das 09h/21h e todos os textos enviados pelo bot
+├── database/
+│   └── mongodb.py           # Palavras-chave, sessão e histórico de alertas
+├── handlers/
+│   ├── command_handler.py   # Comandos do grupo de controle
+│   └── message_handler.py   # Lê as mensagens, encontra as palavras e envia os alertas
+├── test_matching.py         # Testes da busca de palavras
+└── test_summary.py          # Testes dos resumos e dos textos
+```
+
+### Testes
+
+```bash
+python test_matching.py
+python test_summary.py
+```
+
+Cada um imprime `ok`. Eles não precisam de Telegram nem de MongoDB.
+
+---
+
+## Problemas comuns
 
 **"Nenhuma sessão encontrada no MongoDB"**
-- Execute `python setup_session.py` novamente para autenticar.
+Rode `python setup_session.py` com a mesma `MONGO_URI` que o bot usa.
 
-**"Sessão expirada"**
-- Sua sessão do Telegram expirou. Execute `python setup_session.py` novamente.
+**"Sessão expirada" ou `AuthKeyDuplicated`**
+A sessão foi encerrada (por você, em *Dispositivos*, ou porque o bot rodou em dois lugares ao mesmo tempo). Rode `python setup_session.py` de novo.
 
-**"Conexão com MongoDB falhou"**
-- Verifique se `MONGO_URI` está correto.
-- Verifique se seu IP está adicionado na whitelist do MongoDB Atlas.
+**O bot não conecta no MongoDB**
+Confira a `MONGO_URI`, a senha do usuário e se o IP está liberado em *Network Access*. No Railway, use `0.0.0.0/0`.
 
-**"Bot não recebe mensagens"**
-- Verifique se o bot está autorizado em `main.py` (linha `if not await client.is_user_authorized()`).
-- Certifique-se de que está monitorando os chats corretos.
+**Os comandos não respondem**
+Confira se o `CONTROL_GROUP_ID` é o ID do grupo onde você está digitando (com o sinal de menos). Os comandos só funcionam nesse grupo.
 
----
-
-## Como Contribuir
-
-Contribuições são bem-vindas! Mesmo sendo um projeto pessoal, documentamos o processo para mantê-lo organizado:
-
-### 1. Abra uma Issue
-
-Antes de começar, abra uma **Issue** descrevendo o problema ou a feature que deseja adicionar:
-
-- Seja específico: qual é o problema? qual é a solução proposta?
-- Verifique se já não existe uma issue similar aberta.
-
-### 2. Fork e crie uma branch
-
-```bash
-git checkout -b feature/sua-feature
-# ou
-git checkout -b fix/seu-bugfix
-```
-
-### 3. Commits com padrão
-
-Siga o padrão **Conventional Commits**:
-
-```bash
-git commit -m "feat: adiciona comando /listar com paginação"
-git commit -m "fix: corrige erro de timeout em conexão MongoDB"
-git commit -m "docs: atualiza README com exemplos"
-git commit -m "refactor: simplifica lógica de detecção de keywords"
-git commit -m "test: adiciona testes para message_handler"
-```
-
-**Tipos comuns:**
-- `feat:` nova feature
-- `fix:` correção de bug
-- `docs:` documentação
-- `refactor:` refatoração de código
-- `test:` adição de testes
-- `chore:` atualizações de dependências
-
-### 4. Faça um Pull Request
-
-Quando terminar, abra um **Pull Request** com:
-
-- Título descritivo
-- Descrição do que foi mudado e por quê
-- Referência à issue: `Closes #123`
-
-### 5. Code Review
-
-Seu PR será revisado e pode receber sugestões de melhorias.
+**Um alerta não chegou**
+O bot só vê mensagens de grupos e canais em que a sua conta está. Use `/buscar` para ver se a mensagem foi detectada e `/status` para confirmar que o bot está no ar.
 
 ---
+
+## Contribuindo
+
+Sugestões e correções são bem-vindas. Veja o [CONTRIBUTING.md](CONTRIBUTING.md) e abra uma issue antes de mudanças grandes.
 
 ## Licença
 
-Este projeto está licenciado sob a **MIT License**. Veja o arquivo [LICENSE](LICENSE) para detalhes.
-
----
-
-## Contato & Suporte
-
-Encontrou um bug? Tem uma sugestão? Abra uma **Issue** no repositório!
-
----
+[MIT](LICENSE)
