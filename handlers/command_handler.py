@@ -1,5 +1,6 @@
 import html
 import logging
+import re
 from datetime import datetime, timedelta
 
 from telethon import TelegramClient, events
@@ -7,14 +8,29 @@ from telethon import TelegramClient, events
 import database.mongodb as db
 import summary
 from config import CONTROL_GROUP_ID
-from handlers.message_handler import match_keywords
+from handlers.message_handler import TARGET_FLOOR, match_keywords, parse_brl
 
 logger = logging.getLogger(__name__)
+
+_TARGET_SET = re.compile(
+    r"^(.+?)\s+at[eé]\s+(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?\s*$", re.IGNORECASE)
+_TARGET_CLEAR = re.compile(r"^(.+?)\s+sem\s+alvo\s*$", re.IGNORECASE)
 
 
 def parse_keywords(arg: str) -> list[str]:
     """'Tenis, camiseta ,, tenis' -> ['tenis', 'camiseta'] (minúsculas, sem vazios nem repetidos)."""
     return list(dict.fromkeys(k.strip().lower() for k in arg.split(",") if k.strip()))
+
+
+def parse_target(arg: str) -> tuple[str, float | None] | None:
+    """'playstation 5 até 3.000' -> ('playstation 5', 3000.0); 'ps5 sem alvo' -> ('ps5', None);
+    qualquer outra coisa -> None."""
+    arg = arg.strip()
+    if m := _TARGET_CLEAR.match(arg):
+        return m.group(1).strip().lower(), None
+    if (m := _TARGET_SET.match(arg)) and (price := parse_brl(m.group(2), m.group(3))) > 0:
+        return m.group(1).strip().lower(), price
+    return None
 
 
 def _names(items: list[str]) -> str:
@@ -46,10 +62,61 @@ def register(client: TelegramClient) -> None:
                 "Adicione o que você quer acompanhar, por exemplo:\n"
                 "<code>/adicionar tenis, camiseta</code>")
             return
-        lista = "\n".join(f"• {html.escape(kw)}" for kw in keywords)
+        targets = await db.get_targets()
+        lista = "\n".join(
+            f"• {html.escape(kw)}" + (f"  🎯 até {summary.brl(targets[kw])}" if kw in targets else "")
+            for kw in keywords
+        )
         await reply(event,
             f"📋 <b>Suas palavras-chave</b> ({len(keywords)})\n\n{lista}\n\n"
-            "<i>Use /adicionar ou /remover para mudar a lista.</i>")
+            "<i>Use /adicionar ou /remover para mudar a lista, e /alvo para definir um preço-alvo.</i>")
+
+    @client.on(command("alvo", args=True))
+    async def cmd_alvo(event):
+        arg = event.pattern_match.group(1) or ""
+        logger.info("Comando /alvo: '%s'", arg)
+        parsed = parse_target(arg)
+        targets = await db.get_targets()
+
+        if parsed is None:
+            lines = [
+                "🎯 <b>Preço-alvo</b>",
+                "Te aviso com destaque, e fixo o alerta no topo do grupo, quando a promoção "
+                "sair por até o valor que você definir.",
+                "",
+                "<code>/alvo playstation 5 até 3000</code>",
+                "<code>/alvo iphone 15 até 4.500,00</code>",
+                "<code>/alvo playstation 5 sem alvo</code>",
+            ]
+            if targets:
+                lines += ["", "<b>Seus alvos agora:</b>"]
+                lines += [f"• {html.escape(kw)}  até {summary.brl(p)}" for kw, p in sorted(targets.items())]
+            await reply(event, "\n".join(lines))
+            return
+
+        keyword, price = parsed
+        name = f"<b>{html.escape(keyword)}</b>"
+        if price is None:
+            if await db.clear_target(keyword):
+                await reply(event, f"✅ Tirei o alvo de {name}. Continuo monitorando a palavra normalmente.")
+            else:
+                await reply(event, f"🤔 Não achei {name} na sua lista. Confira com /listar.")
+            return
+
+        previous = targets.get(keyword)
+        was_new = await db.set_target(keyword, price)
+        if previous is not None:
+            first = f"🎯 Alvo de {name} atualizado: de {summary.brl(previous)} para <b>{summary.brl(price)}</b>."
+        elif was_new:
+            first = (f"🎯 Pronto! Passei a monitorar {name} e te aviso com destaque quando aparecer "
+                     f"por até <b>{summary.brl(price)}</b>.")
+        else:
+            first = f"🎯 Pronto! Te aviso com destaque quando {name} aparecer por até <b>{summary.brl(price)}</b>."
+        await reply(event,
+            f"{first}\n\n"
+            "<i>Os alertas normais continuam chegando para qualquer preço. "
+            f"Valores abaixo de {summary.brl(price * TARGET_FLOOR)} são ignorados, "
+            "porque costumam ser frete, cupom ou parcela.</i>")
 
     @client.on(command("adicionar", args=True))
     async def cmd_adicionar(event):
@@ -156,6 +223,9 @@ def register(client: TelegramClient) -> None:
             "/adicionar <i>palavras</i> — começa a monitorar\n"
             "/remover <i>palavras</i> — para de monitorar\n"
             "/listar — mostra o que está no radar\n\n"
+            "🎯 <b>Preço-alvo</b>\n"
+            "/alvo <i>palavra</i> até <i>valor</i> — alerta em destaque, fixado no topo, quando o preço chegar lá\n"
+            "/alvo <i>palavra</i> sem alvo — volta ao alerta normal\n\n"
             "📊 <b>O que já apareceu</b>\n"
             "/resumo — promoções das últimas 12h\n"
             f"/buscar <i>termo</i> — procura nos últimos {db.ALERT_RETENTION_DAYS} dias\n"

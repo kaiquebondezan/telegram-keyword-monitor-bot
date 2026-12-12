@@ -44,6 +44,7 @@ Todo dia às **09:00** e às **21:00** (horário de Brasília) chega um resumo d
 
 - **Busca tolerante:** acentos e maiúsculas não importam (`tenis` encontra "TÊNIS") e o plural conta (`camiseta` encontra "camisetas"). O bot não confunde pedaços de palavras: `ia` não encontra "família".
 - **Lista gerenciada pelo próprio Telegram:** adicione e remova palavras com comandos, sem reiniciar nada.
+- **Preço-alvo:** `/alvo playstation 5 até 3000` gera um alerta em destaque, fixado no topo, quando o preço chegar lá.
 - **Resumos automáticos** às 09:00 e 21:00, e sob demanda com `/resumo`.
 - **Histórico de 30 dias**, pesquisável com `/buscar`.
 - **Tudo salvo no MongoDB:** palavras-chave, sessão do Telegram e histórico de alertas.
@@ -175,7 +176,9 @@ Todos funcionam só dentro do grupo de controle. Como o bot roda na sua conta, o
 |---|---|
 | `/adicionar <palavras>` | Começa a monitorar. Separe várias com vírgula. |
 | `/remover <palavras>` | Para de monitorar. |
-| `/listar` | Mostra as palavras-chave cadastradas. |
+| `/listar` | Mostra as palavras-chave cadastradas e os preços-alvo. |
+| `/alvo <palavra> até <valor>` | Define um preço-alvo: alerta em destaque, fixado no topo do grupo. |
+| `/alvo <palavra> sem alvo` | Tira o preço-alvo; a palavra continua monitorada. |
 | `/resumo` | Promoções encontradas nas últimas 12h. |
 | `/buscar <termo>` | Procura nos alertas dos últimos 30 dias. |
 | `/status` | Mostra se o bot está funcionando, os alertas de hoje e o próximo resumo. |
@@ -201,6 +204,45 @@ Exemplos:
 
 Para não confundir pedaços de palavras, a palavra-chave precisa estar no **começo** de uma palavra da mensagem. Por isso `tenis` também encontra "tenista".
 
+### Preço-alvo
+
+Para ser avisado com destaque quando um produto chegar a um preço:
+
+```
+/alvo playstation 5 até 3000
+```
+
+Toda mensagem com "playstation 5" continua gerando o alerta normal. Quando o preço for de **até R$ 3.000**, o alerta vira este e fica fixado no topo do grupo:
+
+```
+🚨🚨🚨 PREÇO-ALVO ATINGIDO 🚨🚨🚨
+
+🎯 playstation 5
+💰 R$ 2.899,90
+📉 Seu alvo: até R$ 3.000 (R$ 100,10 abaixo)
+
+📍 Promoções Tech
+🕐 12/12 às 14:05
+🔗 Abrir promoção
+```
+
+Os alvos atingidos também aparecem no topo dos resumos das 09:00 e 21:00.
+
+**Como o preço é lido:**
+
+| Na mensagem | Conta como preço? |
+|---|---|
+| `R$ 2.899,90` · `R$2899` · `R$ 3.000` | ✅ Sim |
+| `de R$ 4.299 por R$ 2.999` | ✅ Usa o menor (R$ 2.999) |
+| `10x de R$ 299` · `12 vezes sem juros de R$ 250` | ❌ É parcela |
+| `R$ 200 OFF` · `cupom de R$ 50` · `cashback de R$ 100` · `frete R$ 15` | ❌ É desconto ou frete |
+| Valores abaixo de 30% do alvo (abaixo de R$ 900 num alvo de R$ 3.000) | ❌ Ignorados: costumam ser frete, cupom ou acessório |
+| `por 2.899` (sem "R$") | ❌ Não é lido |
+
+A mesma promoção repostada em vários grupos (mesma palavra e mesmo preço) gera um alerta de preço-alvo só a cada 6h. As repetições chegam como alerta normal.
+
+O preço é lido automaticamente do texto e pode errar em mensagens com vários produtos. Por isso o alerta sempre mostra o valor lido. Dica: muitos grupos escrevem só "PS5", então cadastre as variações (`/alvo ps5 até 3000`).
+
 ---
 
 ## Estrutura do projeto
@@ -217,6 +259,7 @@ Para não confundir pedaços de palavras, a palavra-chave precisa estar no **com
 │   ├── command_handler.py   # Comandos do grupo de controle
 │   └── message_handler.py   # Lê as mensagens, encontra as palavras e envia os alertas
 ├── test_matching.py         # Testes da busca de palavras
+├── test_prices.py           # Testes da leitura de preço e do preço-alvo
 └── test_summary.py          # Testes dos resumos e dos textos
 ```
 
@@ -224,6 +267,7 @@ Para não confundir pedaços de palavras, a palavra-chave precisa estar no **com
 
 ```bash
 python test_matching.py
+python test_prices.py
 python test_summary.py
 ```
 
