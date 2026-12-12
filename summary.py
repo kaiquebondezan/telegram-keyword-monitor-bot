@@ -85,23 +85,58 @@ def _next_label(now: datetime) -> str:
     return f"{'hoje' if nxt.date() == now.date() else 'amanhã'} às {nxt:%H:%M}"
 
 
+def brl(value: float) -> str:
+    """2899.9 -> 'R$ 2.899,90'; 3000 -> 'R$ 3.000'."""
+    s = f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    return f"R$ {s[:-3] if s.endswith(',00') else s}"
+
+
+def _origin_lines(
+    chat: str, sender: str, when: datetime, link: str | None, text: str | None, link_label: str
+) -> tuple[list[str], list[str]]:
+    """Trecho (só sem forward), origem da mensagem e o aviso final, comuns aos dois alertas."""
+    head = [f"📝 <i>{_snippet(text)}</i>", ""] if text is not None else []
+    body = [f"📍 {html.escape(chat)}"]
+    if sender:
+        body.append(f"👤 {html.escape(sender)}")
+    body.append(f"🕐 {when.astimezone(BRT):%d/%m às %H:%M}")
+    if link:
+        body.append(f'🔗 <a href="{html.escape(link)}">{link_label}</a>')
+    if text is not None:
+        body += ["", "<i>Esse grupo não permite encaminhar mensagens, por isso mando só o trecho.</i>"]
+    return head, body
+
+
 def build_alert(
     keywords: list[str], chat: str, sender: str, when: datetime, link: str | None,
     text: str | None = None,
 ) -> str:
     """Alerta enviado logo abaixo da mensagem encaminhada.
     `text` só é passado quando o encaminhamento falhou (grupo com conteúdo protegido)."""
-    lines = [f"🔔 <b>Achei: {', '.join(html.escape(k) for k in keywords)}</b>", ""]
-    if text is not None:
-        lines += [f"📝 <i>{_snippet(text)}</i>", ""]
-    lines.append(f"📍 {html.escape(chat)}")
-    if sender:
-        lines.append(f"👤 {html.escape(sender)}")
-    lines.append(f"🕐 {when.astimezone(BRT):%d/%m às %H:%M}")
-    if link:
-        lines.append(f'🔗 <a href="{html.escape(link)}">Abrir mensagem original</a>')
-    if text is not None:
-        lines += ["", "<i>Esse grupo não permite encaminhar mensagens, por isso mando só o trecho.</i>"]
+    head, body = _origin_lines(chat, sender, when, link, text, "Abrir mensagem original")
+    return "\n".join([f"🔔 <b>Achei: {', '.join(html.escape(k) for k in keywords)}</b>", "", *head, *body])
+
+
+def build_target_alert(
+    hits: list[dict], others: list[str], chat: str, sender: str, when: datetime,
+    link: str | None, text: str | None = None,
+) -> str:
+    """Alerta de preço-alvo: mais chamativo, fixado no topo do grupo.
+    `hits`: [{"keyword", "price", "max_price"}]; `others`: keywords encontradas sem alvo atingido."""
+    lines = ["🚨🚨🚨 <b>PREÇO-ALVO ATINGIDO</b> 🚨🚨🚨", ""]
+    for hit in hits:
+        gap = hit["max_price"] - hit["price"]
+        diff = f"{brl(gap)} abaixo" if gap >= 0.01 else "exatamente no alvo"
+        lines += [
+            f"🎯 <b>{html.escape(hit['keyword'])}</b>",
+            f"💰 <b>{brl(hit['price'])}</b>",
+            f"📉 Seu alvo: até {brl(hit['max_price'])} <i>({diff})</i>",
+            "",
+        ]
+    if others:
+        lines += [f"🔔 Também achei: {', '.join(html.escape(k) for k in others)}", ""]
+    head, body = _origin_lines(chat, sender, when, link, text, "Abrir promoção")
+    lines += [*head, *body, "", "<i>Preço lido automaticamente do texto. Confira na promoção antes de comprar.</i>"]
     return "\n".join(lines)
 
 
@@ -154,6 +189,19 @@ def build_summary(
             by_keyword[kw].append(alert)
 
     sections = []
+    # Alvos atingidos primeiro, antes do resto
+    target_lines = []
+    for alert in reversed(alerts):
+        for hit in alert.get("target_hits") or []:
+            label = f"{html.escape(hit['keyword'])} · {brl(hit['price'])}"
+            link = alert.get("link")
+            target_lines.append(f'• <a href="{html.escape(link)}">{label}</a>' if link else f"• {label}")
+            target_lines.append(
+                f"   <i>alvo até {brl(hit['max_price'])} · {html.escape(alert['chat'])} · "
+                f"{_when(alert['created_at'], end)}</i>")
+    if target_lines:
+        sections.append("\n".join(["🎯 <b>Alvos atingidos</b>", *target_lines]))
+
     # Palavras com mais promoções primeiro; dentro de cada uma, as mais recentes primeiro
     for kw, items in sorted(by_keyword.items(), key=lambda kv: (-len(kv[1]), kv[0])):
         lines = [f"🔹 <b>{html.escape(kw)}</b> · {plural(len(items), 'promoção', 'promoções')}"]

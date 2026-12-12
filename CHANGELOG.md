@@ -7,6 +7,22 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [1.2.0] - 2026-12-12
+
+### Added
+
+- **Preço-alvo** — `/alvo <palavra> até <valor>` gera um alerta em destaque (🚨 PREÇO-ALVO ATINGIDO), fixado no topo do grupo de controle, quando a promoção sair por até o valor definido. `/alvo <palavra> sem alvo` volta ao alerta normal.
+- **Leitura de preço** nas mensagens: entende `R$ 2.899,90`, `R$2899` e `de R$ X por R$ Y`; ignora parcelas, valores de desconto, cupom, cashback e frete, e valores abaixo de 30% do alvo.
+- **Sem repetição** — a mesma promoção (mesma palavra e mesmo preço) gera um alerta de preço-alvo só a cada 6h.
+- **"🎯 Alvos atingidos"** no topo dos resumos das 09:00 e 21:00.
+- Preços lidos e alvos atingidos salvos no histórico de alertas.
+
+### Changed
+
+- `/listar` mostra o preço-alvo ao lado de cada palavra; `/ajuda` e README documentam o recurso.
+
+---
+
 ## [1.1.2] - 2026-12-06
 
 ### Removed
@@ -161,4 +177,4 @@ Este projeto segue [Conventional Commits](https://www.conventionalcommits.org/pt
 
 ---
 
-**Última atualização:** 06 de Dezembro de 2026
+**Última atualização:** 12 de Dezembro de 2026

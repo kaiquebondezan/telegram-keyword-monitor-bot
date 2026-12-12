@@ -13,7 +13,8 @@ _alerts: motor.motor_asyncio.AsyncIOMotorCollection = None
 ALERT_RETENTION_DAYS = 30
 # ponytail: cache em memória das keywords, válido enquanto só este processo altera a coleção.
 # Se editar keywords direto no Mongo, reinicie o bot.
-_keywords: set[str] = set()
+# keyword -> preço-alvo (None = sem alvo)
+_keywords: dict[str, float | None] = {}
 
 
 async def connect() -> None:
@@ -29,13 +30,45 @@ async def connect() -> None:
     await _collection.create_index("keyword", unique=True)
     # TTL: o próprio Mongo apaga alertas mais antigos que ALERT_RETENTION_DAYS
     await _alerts.create_index("created_at", expireAfterSeconds=ALERT_RETENTION_DAYS * 86400)
-    docs = await _collection.find({}, {"_id": 0, "keyword": 1}).to_list(length=None)
-    _keywords = {doc["keyword"] for doc in docs}
+    docs = await _collection.find({}, {"_id": 0, "keyword": 1, "max_price": 1}).to_list(length=None)
+    _keywords = {doc["keyword"]: doc.get("max_price") for doc in docs}
     logger.info("MongoDB Atlas conectado. %d keywords carregadas.", len(_keywords))
 
 
 async def get_keywords() -> list[str]:
     return list(_keywords)
+
+
+async def get_targets() -> dict[str, float]:
+    """Keywords que têm preço-alvo: {keyword: preço máximo}."""
+    return {kw: price for kw, price in _keywords.items() if price is not None}
+
+
+async def set_target(keyword: str, max_price: float) -> bool:
+    """Define o preço-alvo, cadastrando a keyword se preciso. Retorna True se ela era nova."""
+    keyword = keyword.lower().strip()
+    now = datetime.now(timezone.utc)
+    result = await _collection.update_one(
+        {"keyword": keyword},
+        {"$set": {"max_price": max_price, "updated_at": now}, "$setOnInsert": {"created_at": now}},
+        upsert=True,
+    )
+    _keywords[keyword] = max_price
+    logger.info("Alvo de '%s' definido em R$ %.2f", keyword, max_price)
+    return result.upserted_id is not None
+
+
+async def clear_target(keyword: str) -> bool:
+    """Remove o preço-alvo (a keyword continua monitorada). Retorna False se ela não existe."""
+    keyword = keyword.lower().strip()
+    result = await _collection.update_one(
+        {"keyword": keyword},
+        {"$unset": {"max_price": ""}, "$set": {"updated_at": datetime.now(timezone.utc)}},
+    )
+    if result.matched_count == 0:
+        return False
+    _keywords[keyword] = None
+    return True
 
 
 async def save_alert(alert: dict) -> None:
@@ -73,7 +106,7 @@ async def add_keyword(keyword: str) -> bool:
             "created_at": now,
             "updated_at": now
         })
-        _keywords.add(keyword)
+        _keywords[keyword] = None
         logger.info("Keyword adicionada: '%s' em %s", keyword, now.strftime("%d/%m/%Y %H:%M:%S"))
         return True
     except Exception as e:
@@ -84,7 +117,7 @@ async def add_keyword(keyword: str) -> bool:
 async def remove_keyword(keyword: str) -> bool:
     keyword = keyword.lower().strip()
     result = await _collection.delete_one({"keyword": keyword})
-    _keywords.discard(keyword)
+    _keywords.pop(keyword, None)
     if result.deleted_count > 0:
         logger.info("Keyword removida: '%s'", keyword)
         return True
