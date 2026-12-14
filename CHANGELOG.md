@@ -7,6 +7,18 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [1.3.0] - 2026-12-14
+
+### Added
+
+- **Prévia ao adicionar** — depois do `/adicionar`, o bot mostra as promoções mais recentes de cada palavra nova (3 para uma palavra, 2 por palavra quando são várias, até 5 palavras).
+
+### Changed
+
+- **`/buscar` procura no histórico de mensagens dos seus grupos** (busca global do Telegram), não mais só nos alertas já enviados. Encontra palavras que não estão na lista e promoções de antes do bot existir. Mostra as mensagens da última semana com preço, marca as que estão dentro do preço-alvo e destaca o menor preço encontrado. Ignora conversas privadas, o grupo de controle e repostagens do mesmo texto.
+
+---
+
 ## [1.2.0] - 2026-12-12
 
 ### Added
@@ -177,4 +189,4 @@ Este projeto segue [Conventional Commits](https://www.conventionalcommits.org/pt
 
 ---
 
-**Última atualização:** 12 de Dezembro de 2026
+**Última atualização:** 14 de Dezembro de 2026

@@ -46,7 +46,8 @@ Todo dia às **09:00** e às **21:00** (horário de Brasília) chega um resumo d
 - **Lista gerenciada pelo próprio Telegram:** adicione e remova palavras com comandos, sem reiniciar nada.
 - **Preço-alvo:** `/alvo playstation 5 até 3000` gera um alerta em destaque, fixado no topo, quando o preço chegar lá.
 - **Resumos automáticos** às 09:00 e 21:00, e sob demanda com `/resumo`.
-- **Histórico de 30 dias**, pesquisável com `/buscar`.
+- **Busca nos seus grupos:** `/buscar ps5` mostra as promoções da última semana em todos os grupos e canais em que você está, com preço e o menor valor encontrado, mesmo que a palavra não esteja na sua lista.
+- **Prévia ao adicionar:** ao cadastrar uma palavra, o bot já mostra as promoções mais recentes dela.
 - **Tudo salvo no MongoDB:** palavras-chave, sessão do Telegram e histórico de alertas.
 
 > ⚠️ **Antes de usar**
@@ -180,7 +181,7 @@ Todos funcionam só dentro do grupo de controle. Como o bot roda na sua conta, o
 | `/alvo <palavra> até <valor>` | Define um preço-alvo: alerta em destaque, fixado no topo do grupo. |
 | `/alvo <palavra> sem alvo` | Tira o preço-alvo; a palavra continua monitorada. |
 | `/resumo` | Promoções encontradas nas últimas 12h. |
-| `/buscar <termo>` | Procura nos alertas dos últimos 30 dias. |
+| `/buscar <termo>` | Procura promoções da última semana em todos os seus grupos e canais, mesmo de palavras fora da lista. |
 | `/status` | Mostra se o bot está funcionando, os alertas de hoje e o próximo resumo. |
 | `/ajuda` | Lista os comandos. |
 
@@ -290,7 +291,10 @@ Confira a `MONGO_URI`, a senha do usuário e se o IP está liberado em *Network 
 Confira se o `CONTROL_GROUP_ID` é o ID do grupo onde você está digitando (com o sinal de menos). Os comandos só funcionam nesse grupo.
 
 **Um alerta não chegou**
-O bot só vê mensagens de grupos e canais em que a sua conta está. Use `/buscar` para ver se a mensagem foi detectada e `/status` para confirmar que o bot está no ar.
+O bot só vê mensagens de grupos e canais em que a sua conta está. Use `/buscar` para ver se a mensagem existe nos seus grupos e `/status` para confirmar que o bot está no ar.
+
+**O `/buscar` não acha algo que eu sei que existe**
+Ele usa a busca do próprio Telegram, a mesma da lupa do app. Se a lupa não encontrar com aquela grafia (por exemplo, sem acento), o bot também não encontra. Tente outra grafia: `/buscar tênis`.
 
 ---
 

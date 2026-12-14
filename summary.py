@@ -219,21 +219,48 @@ def build_summary(
     return f"{header}\n\n" + "\n\n".join(sections) + f"\n\n{total}\n{footer}"
 
 
-def build_search(found: list[dict], term: str, days: int, limit: int = 15) -> str:
-    """Resultado do /buscar. `found` em ordem cronológica."""
+def _search_item(result: dict, now: datetime) -> list[str]:
+    """Duas linhas por resultado de busca: texto (com link) e 'preço · chat · quando'."""
+    snippet = _snippet(result["text"])
+    link = result.get("link")
+    first = f'• <a href="{html.escape(link)}">{snippet}</a>' if link else f"• {snippet}"
+    if result.get("in_target"):
+        first += "  🎯 <b>no seu alvo</b>"
+    meta = [f"💰 {brl(result['price'])}"] if result.get("price") else []
+    meta += [html.escape(result["chat"]), _day_label(result["created_at"], now)]
+    return [first, f"   <i>{' · '.join(meta)}</i>"]
+
+
+def build_search(results: list[dict], term: str, days: int, now: datetime, registered: bool) -> str:
+    """Resultado do /buscar (busca no histórico dos grupos). `results`: mais recentes primeiro."""
     t = html.escape(term)
-    if not found:
-        return (
-            f"🔎 Não encontrei nada com <b>{t}</b> nos últimos {days} dias.\n\n"
-            "💡 A busca olha só as mensagens que já geraram alerta. "
-            f"Se ainda não monitora essa palavra, use <code>/adicionar {t}</code>."
-        )
-    shown = list(reversed(found))[:limit]
-    header = f"🔎 <b>{plural(len(found), 'resultado', 'resultados')} para “{t}”</b>\n<i>Últimos {days} dias"
-    header += f", mostrando os {limit} mais recentes</i>" if len(found) > limit else "</i>"
-    lines = [header, ""]
-    for alert in shown:
-        lines += _item_lines(alert, f"{alert['created_at'].astimezone(BRT):%d/%m %H:%M}")
+    if not results:
+        tip = ("Ela já está na sua lista: te aviso assim que aparecer." if registered
+               else f"Use <code>/adicionar {t}</code> para eu te avisar quando aparecer.")
+        return f"🔎 Não encontrei promoções com <b>{t}</b> nos seus grupos nos últimos {days} dias.\n\n💡 {tip}"
+
+    lines = [f"🔎 <b>Últimas promoções de “{t}”</b>", f"<i>Últimos {days} dias nos seus grupos</i>", ""]
+    for result in results:
+        lines += _search_item(result, now)
+    priced = [r for r in results if r.get("price")]
+    if priced:
+        best = min(priced, key=lambda r: r["price"])
+        lines += ["", f"💰 <b>Menor preço: {brl(best['price'])}</b> · "
+                      f"{html.escape(best['chat'])}, {_day_label(best['created_at'], now)}"]
+    if not registered:
+        lines += ["", f"<i>Quer ser avisado das próximas? </i><code>/adicionar {t}</code>"]
+    return "\n".join(lines)
+
+
+def build_preview(term: str, results: list[dict], days: int, now: datetime) -> str:
+    """Prévia enviada logo depois do /adicionar: as promoções mais recentes da palavra nova."""
+    t = html.escape(term)
+    if not results:
+        return f"👀 Nenhuma promoção de <b>{t}</b> nos últimos {days} dias. Te aviso quando aparecer."
+    lines = [f"👀 <b>Últimas de “{t}”</b>"]
+    for result in results:
+        lines += _search_item(result, now)
+    lines.append(f"<i>Ver mais: </i><code>/buscar {t}</code>")
     return "\n".join(lines)
 
 
