@@ -1,14 +1,15 @@
 import html
 import logging
 import re
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from telethon import TelegramClient, events
+from telethon.errors import FloodWaitError
 
 import database.mongodb as db
 import summary
 from config import CONTROL_GROUP_ID
-from handlers.message_handler import TARGET_FLOOR, match_keywords, parse_brl
+from handlers.message_handler import SEARCH_DAYS, TARGET_FLOOR, parse_brl, search_recent
 
 logger = logging.getLogger(__name__)
 
@@ -146,6 +147,24 @@ def register(client: TelegramClient) -> None:
             total = len(await db.get_keywords())
             lines += ["", f"<i>Assim que aparecer em algum grupo, te aviso aqui. Agora são {_kw_count(total)} no radar.</i>"]
         await reply(event, "\n".join(lines))
+        if added:
+            await send_previews(event, added)
+
+    async def send_previews(event, keywords: list[str]) -> None:
+        """Depois do /adicionar: as promoções mais recentes de cada palavra nova, numa mensagem só."""
+        # ponytail: prévia só das 5 primeiras palavras, para não esbarrar no limite de buscas do Telegram
+        per_keyword = 3 if len(keywords) == 1 else 2
+        now = datetime.now(summary.BRT)
+        previews = []
+        for kw in keywords[:5]:
+            try:
+                results = await search_recent(client, kw, limit=per_keyword)
+            except Exception as e:
+                logger.warning("Prévia de '%s' falhou: %s", kw, e)
+                break
+            previews.append(summary.build_preview(kw, results, SEARCH_DAYS, now))
+        for chunk in summary.split_message("\n\n".join(previews)) if previews else []:
+            await reply(event, chunk)
 
     @client.on(command("remover", args=True))
     async def cmd_remover(event):
@@ -193,11 +212,14 @@ def register(client: TelegramClient) -> None:
                 "✍️ Faltou dizer o que procurar. Exemplo:\n"
                 "<code>/buscar tenis</code>")
             return
-        days = db.ALERT_RETENTION_DAYS
-        # ponytail: filtra em Python (ignora acentos igual ao monitor); ok para 30 dias de alertas
-        alerts = await db.get_alerts_since(datetime.now(summary.BRT) - timedelta(days=days))
-        found = [a for a in alerts if match_keywords(a["text"], [term])]
-        for chunk in summary.split_message(summary.build_search(found, term, days)):
+        try:
+            results = await search_recent(client, term, max_price=(await db.get_targets()).get(term))
+        except FloodWaitError as e:
+            await reply(event, f"⏳ O Telegram pediu uma pausa nas buscas. Tente de novo em {e.seconds}s.")
+            return
+        registered = term in await db.get_keywords()
+        text = summary.build_search(results, term, SEARCH_DAYS, datetime.now(summary.BRT), registered)
+        for chunk in summary.split_message(text):
             await reply(event, chunk)
 
     @client.on(command("status"))
@@ -228,7 +250,7 @@ def register(client: TelegramClient) -> None:
             "/alvo <i>palavra</i> sem alvo — volta ao alerta normal\n\n"
             "📊 <b>O que já apareceu</b>\n"
             "/resumo — promoções das últimas 12h\n"
-            f"/buscar <i>termo</i> — procura nos últimos {db.ALERT_RETENTION_DAYS} dias\n"
+            f"/buscar <i>termo</i> — procura em todos os seus grupos (últimos {SEARCH_DAYS} dias), mesmo sem estar na lista\n"
             "<i>Todo dia às 09:00 e às 21:00 eu mando um resumo automático.</i>\n\n"
             "⚙️ <b>Bot</b>\n"
             "/status — confere se está tudo funcionando\n"

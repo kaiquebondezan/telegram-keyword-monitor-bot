@@ -2,6 +2,7 @@ import logging
 import re
 import time
 import unicodedata
+from datetime import datetime, timedelta, timezone
 
 from telethon import TelegramClient, events
 from telethon.utils import get_display_name
@@ -28,14 +29,14 @@ def match_keywords(text: str, keywords: list[str]) -> list[str]:
     return [kw for kw in keywords if re.search(rf"(?<!\w){re.escape(_normalize(kw))}", text)]
 
 
-def message_link(event) -> str | None:
+def message_link(chat, chat_id: int, msg_id: int) -> str | None:
     """Link t.me para a mensagem original. Grupos básicos e chats privados não têm link."""
-    username = getattr(event.chat, "username", None)
+    username = getattr(chat, "username", None)
     if username:
-        return f"https://t.me/{username}/{event.message.id}"
-    chat_id = str(event.chat_id)
+        return f"https://t.me/{username}/{msg_id}"
+    chat_id = str(chat_id)
     if chat_id.startswith("-100"):  # supergrupo/canal privado: só abre para quem é membro
-        return f"https://t.me/c/{chat_id[4:]}/{event.message.id}"
+        return f"https://t.me/c/{chat_id[4:]}/{msg_id}"
     return None
 
 
@@ -75,6 +76,49 @@ def target_price(text: str, max_price: float) -> float | None:
     """Menor preço da mensagem entre 30% do alvo e o alvo; None se nenhum."""
     candidates = [p for p in extract_prices(text) if max_price * TARGET_FLOOR <= p <= max_price]
     return min(candidates) if candidates else None
+
+
+def main_price(text: str) -> float | None:
+    """Preço do produto quando não há alvo: o menor valor que não seja pequeno demais perto do
+    maior (descarta "frete grátis acima de R$ 99" numa mensagem de R$ 3.499)."""
+    prices = extract_prices(text)
+    if not prices:
+        return None
+    return min(p for p in prices if p >= max(prices) * TARGET_FLOOR)
+
+
+SEARCH_DAYS = 7
+
+
+async def search_recent(
+    client: TelegramClient, term: str, max_price: float | None = None, limit: int = 10
+) -> list[dict]:
+    """Promoções recentes com `term` nos grupos e canais em que a conta está, pela busca global
+    do Telegram. Mais recentes primeiro; repostagens do mesmo texto aparecem uma vez só.
+    Pode levantar FloodWaitError se o Telegram pedir pausa nas buscas."""
+    since = datetime.now(timezone.utc) - timedelta(days=SEARCH_DAYS)
+    results, seen = [], set()
+    # ponytail: olha no máximo 200 mensagens da busca; termos muito comuns podem ficar com menos de `limit`
+    async for msg in client.iter_messages(None, search=term, limit=200):
+        if msg.date < since or len(results) >= limit:
+            break
+        raw = msg.message or ""
+        if msg.is_private or msg.chat_id == CONTROL_GROUP_ID or not match_keywords(raw, [term]):
+            continue
+        text = " ".join(raw.split())[:500]
+        key = _normalize(text)[:80]
+        if key in seen:
+            continue
+        seen.add(key)
+        results.append({
+            "chat": get_display_name(msg.chat) or str(msg.chat_id),
+            "text": text,
+            "link": message_link(msg.chat, msg.chat_id, msg.id),
+            "created_at": msg.date,
+            "price": main_price(raw),
+            "in_target": max_price is not None and target_price(raw, max_price) is not None,
+        })
+    return results
 
 
 # ponytail: memória do processo; reinício zera (no pior caso, um alerta de alvo repetido)
@@ -126,7 +170,7 @@ def register(client: TelegramClient) -> None:
         # Texto cru (sem a marcação do Telethon), usado no histórico e no alerta sem forward
         raw = event.message.message
         text = " ".join(raw.split())[:500]
-        link = message_link(event)
+        link = message_link(event.chat, event.chat_id, event.message.id)
 
         # Preço-alvo: keywords com alvo cujo preço na mensagem ficou dentro da faixa
         targets = await db.get_targets()

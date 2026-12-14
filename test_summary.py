@@ -6,8 +6,8 @@ for var, val in {"API_ID": "1", "API_HASH": "x", "MONGO_URI": "mongodb://x", "CO
     os.environ.setdefault(var, val)
 
 from handlers.command_handler import parse_keywords
-from summary import (BRT, _duration, build_alert, build_search, build_startup, build_status, build_summary,
-                     next_run, split_message)
+from summary import (BRT, _duration, build_alert, build_preview, build_search, build_startup, build_status,
+                     build_summary, next_run, split_message)
 
 d = lambda day, h, m=0: datetime(2026, 12, day, h, m, tzinfo=BRT)
 
@@ -54,11 +54,32 @@ assert parse_keywords("Tenis, camiseta ,, tenis ") == ["tenis", "camiseta"]
 assert parse_keywords("machine learning") == ["machine learning"]
 assert parse_keywords(" , ") == []
 
-# /buscar
-assert "Não encontrei nada com <b>tv</b>" in build_search([], "tv", 30)
-found = build_search(alerts, "nike", 30, limit=1)
-assert "2 resultados para “nike”</b>" in found and "mostrando os 1 mais recentes" in found
-assert "Promo · 06/12 07:02" in found and "Ofertas" not in found  # mais recente primeiro
+# /buscar (resultados da busca no Telegram, mais recentes primeiro)
+now = d(6, 15)
+results = [
+    {"chat": "Promo", "text": "PS5 Slim R$ 3.299", "link": "https://t.me/x/9", "created_at": d(6, 10, 12),
+     "price": 3299, "in_target": False},
+    {"chat": "Ofertas <BR>", "text": "PS5 Digital R$ 2.899", "link": None, "created_at": d(5, 22, 40),
+     "price": 2899, "in_target": True},
+    {"chat": "Outro", "text": "PS5 sem preço", "link": None, "created_at": d(5, 9), "price": None,
+     "in_target": False},
+]
+found = build_search(results, "ps5", 7, now, registered=False)
+assert "Últimas promoções de “ps5”" in found and "Últimos 7 dias nos seus grupos" in found
+assert '<a href="https://t.me/x/9">PS5 Slim R$ 3.299</a>' in found
+assert "💰 R$ 3.299 · Promo · hoje às 10:12" in found
+assert "PS5 Digital R$ 2.899  🎯 <b>no seu alvo</b>" in found
+assert "<i>Outro · ontem às 09:00</i>" in found  # sem preço, sem 💰
+assert "Menor preço: R$ 2.899</b> · Ofertas &lt;BR&gt;, ontem às 22:40" in found
+assert "<code>/adicionar ps5</code>" in found
+assert "/adicionar" not in build_search(results, "ps5", 7, now, registered=True)
+assert "Use <code>/adicionar tv</code>" in build_search([], "tv", 7, now, registered=False)
+assert "já está na sua lista" in build_search([], "tv", 7, now, registered=True)
+
+# Prévia depois do /adicionar
+p = build_preview("ps5", results[:2], 7, now)
+assert "👀 <b>Últimas de “ps5”</b>" in p and "<code>/buscar ps5</code>" in p and "🎯" in p
+assert "Nenhuma promoção de <b>tv</b> nos últimos 7 dias" in build_preview("tv", [], 7, now)
 
 # /status
 assert _duration(timedelta(days=2, hours=3, minutes=5)) == "2 dias e 3h"
