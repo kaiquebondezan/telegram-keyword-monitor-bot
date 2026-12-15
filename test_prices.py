@@ -85,9 +85,9 @@ from types import SimpleNamespace
 now_utc = datetime.now(timezone.utc)
 
 
-def fake_msg(i, text, hours_ago, chat_id=-100123, private=False):
+def fake_msg(i, text, hours_ago, chat_id=-100123, private=False, out=False):
     return SimpleNamespace(id=i, message=text, date=now_utc - timedelta(hours=hours_ago), chat_id=chat_id,
-                           is_private=private, chat=SimpleNamespace(username="promos"))
+                           is_private=private, out=out, chat=SimpleNamespace(username="promos"))
 
 
 class FakeClient:
@@ -108,6 +108,7 @@ msgs = [
     fake_msg(3, "vendo meu ps5", 3, private=True),         # conversa privada: fora
     fake_msg(4, "ps5 no grupo de controle", 4, chat_id=-1),  # grupo de controle: fora
     fake_msg(5, "xps5 no meio da palavra", 5),             # não bate: precisa começar a palavra
+    fake_msg(9, "PS5 que eu mesmo postei", 5, out=True),   # enviada pela própria conta: fora
     fake_msg(6, "PS5 Digital R$ 2.899", 6),
     fake_msg(7, "PS5 antigo R$ 2.500", 24 * 8),            # mais de 7 dias: corta aqui
     fake_msg(8, "PS5 que nunca deveria aparecer", 24 * 9),

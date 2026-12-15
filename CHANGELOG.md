@@ -7,6 +7,19 @@ e este projeto adere ao [Semantic Versioning](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [1.3.1] - 2026-12-14
+
+### Fixed
+
+- **Palavras com formatação não geravam alerta.** O monitor procurava as palavras no texto com a marcação markdown do Telethon, em que o itálico vira `__ps5__` e o `_` conta como letra. Por isso, "PS5" em itálico, ou formatado pela metade como `**PS**5`, nunca alertava, mas aparecia no `/buscar`. Agora o monitor usa o texto puro da mensagem, igual ao `/buscar`.
+- `/buscar` não mostra mais mensagens enviadas pela própria conta, seguindo as mesmas regras do monitor.
+
+### Changed
+
+- Cada alerta salvo no histórico passa a guardar `chat_id` e `msg_id`, para comparar alertas e resultados de busca com exatidão.
+
+---
+
 ## [1.3.0] - 2026-12-14
 
 ### Added

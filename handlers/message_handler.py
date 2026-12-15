@@ -103,7 +103,8 @@ async def search_recent(
         if msg.date < since or len(results) >= limit:
             break
         raw = msg.message or ""
-        if msg.is_private or msg.chat_id == CONTROL_GROUP_ID or not match_keywords(raw, [term]):
+        # Mesmas regras do monitor: sem conversas privadas, sem o grupo de controle, sem o que a conta enviou
+        if msg.is_private or msg.out or msg.chat_id == CONTROL_GROUP_ID or not match_keywords(raw, [term]):
             continue
         text = " ".join(raw.split())[:500]
         key = _normalize(text)[:80]
@@ -156,19 +157,21 @@ async def _pin(client: TelegramClient, message) -> None:
 def register(client: TelegramClient) -> None:
     @client.on(events.NewMessage(incoming=True))
     async def handle_message(event):
+        # Texto cru: `.text` traz a marcação markdown do Telethon (itálico vira "__ps5__"), e o "_"
+        # conta como letra na regra de início de palavra; com ele, palavras formatadas não davam alerta
+        raw = event.message.message or ""
+
         # Ignora o grupo de controle e mensagens sem texto
-        if event.chat_id == CONTROL_GROUP_ID or not event.message.text:
+        if event.chat_id == CONTROL_GROUP_ID or not raw:
             return
 
-        matched = match_keywords(event.message.text, await db.get_keywords())
+        matched = match_keywords(raw, await db.get_keywords())
         if not matched:
             return
 
         chat_name = get_display_name(event.chat) or str(event.chat_id)
         logger.info("Match encontrado em '%s': keywords=%s", chat_name, matched)
 
-        # Texto cru (sem a marcação do Telethon), usado no histórico e no alerta sem forward
-        raw = event.message.message
         text = " ".join(raw.split())[:500]
         link = message_link(event.chat, event.chat_id, event.message.id)
 
@@ -185,6 +188,7 @@ def register(client: TelegramClient) -> None:
         await db.save_alert({
             "keywords": matched, "chat": chat_name, "text": text, "link": link,
             "prices": extract_prices(raw), "target_hits": hits,
+            "chat_id": event.chat_id, "msg_id": event.message.id,
         })
 
         # Chats com conteúdo protegido não permitem forward; o alerta segue mesmo assim
