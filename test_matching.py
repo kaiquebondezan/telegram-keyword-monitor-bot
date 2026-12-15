@@ -19,4 +19,8 @@ assert match_keywords("Calção de banho", ["calcao"]) == ["calcao"]
 assert match_keywords("3 camisetas por R$50", ["camiseta"]) == ["camiseta"]
 assert match_keywords("Tênis infantis", ["tenis"]) == ["tenis"]
 assert match_keywords("subcamiseta", ["camiseta"]) == []
+# Armadilha: o `.text` do Telethon traz markdown (itálico = "__ps5__") e o "_" conta como letra.
+# Por isso o monitor casa no texto cru (`.message`), nunca no `.text`.
+assert match_keywords("__ps5__ por R$ 2.899", ["ps5"]) == []  # como vinha do .text
+assert match_keywords("ps5 por R$ 2.899", ["ps5"]) == ["ps5"]  # texto cru da mesma mensagem
 print("ok")
